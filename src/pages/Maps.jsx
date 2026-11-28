@@ -14,6 +14,8 @@ import {useMapEvents} from "react-leaflet";
 import CoordinatePicker from "../components/CoordinatePicker";
 import {parseRoomsCSV} from "../data/createRooms";
 import Navbar from "../components/NavBar";
+import LiveTrackingLayer from "../components/LiveTrackingLayer";
+import useLiveTracking, { roomAt } from "../live/useLiveTracking";
 import "leaflet/dist/leaflet.css";
 import "../css/maps.css";
 
@@ -119,6 +121,8 @@ function Maps() {
 	const [buildings, setBuildings] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const building = buildings[0];
+	const live = useLiveTracking();
+	const [showNodes, setShowNodes] = useState(true);
 
 	const roomTypes = useMemo(() => {
 		const types = buildingRooms.features.map((room) => room.properties.type);
@@ -328,6 +332,43 @@ console.log(
 							</label>
 						))}
 					</div>
+						<div className="live-panel">
+							<h2>
+								<span className={`live-dot ${live.status}`} />
+								Live Tracking
+							</h2>
+							{live.status !== "live" && (
+								<p className="live-muted">Tracker offline (connect to the Pi's WiFi)</p>
+							)}
+							{live.status === "live" && live.tags.length === 0 && (
+								<p className="live-muted">
+									{live.nodes.filter((n) => n.online).length}/{live.nodes.length} scanners online, no tags in range
+								</p>
+							)}
+							{live.tags.map((tag) => {
+								const room = roomAt(buildingRooms.features, tag.x, MAP_HEIGHT - tag.y, tag.floor);
+								return (
+									<button
+										key={tag.id}
+										type="button"
+										className="live-tag"
+										onClick={() => setSelectedFloor(tag.floor)}
+									>
+										<strong>{tag.id}</strong>
+										<span>
+											{room ? room.properties.name : "Hallway"} · {floorPlans[tag.floor]?.name ?? `Floor ${tag.floor}`}
+										</span>
+										<small>nearest scanner {tag.nearestNode} · ~{tag.accuracyM} m</small>
+									</button>
+								);
+							})}
+							{live.status === "live" && (
+								<label className="legend-option">
+									<input type="checkbox" checked={showNodes} onChange={() => setShowNodes(!showNodes)} />
+									<span className="legend-text">Show scanners</span>
+								</label>
+							)}
+						</div>
 						<div className="clear-location">
 							<button type="button" onClick={hideAllRoomTypes}>Clear Room Location</button>
 						</div>
@@ -363,6 +404,7 @@ console.log(
 					/>*/
 					);
 				})}
+				<LiveTrackingLayer live={live} floor={selectedFloor} mapHeight={MAP_HEIGHT} showNodes={showNodes} />
 			</MapContainer>
 			</div>
 		</main>
