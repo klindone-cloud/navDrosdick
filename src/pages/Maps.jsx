@@ -1,372 +1,527 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
-//temp add
-import {supabase} from "../lib/supabaseClient";
-import { useSearchParams } from "react-router-dom";
+
 import {
-	GeoJSON,
-	ImageOverlay,
-	MapContainer,
-	Popup,
-	useMap,
+  GeoJSON,
+  ImageOverlay,
+  MapContainer,
+  useMap,
 } from "react-leaflet";
-import {useMapEvents} from "react-leaflet";
+
 import CoordinatePicker from "../components/CoordinatePicker";
-import {parseRoomsCSV} from "../data/createRooms";
-import Navbar from "../components/NavBar";
+import { supabase } from "../lib/supabaseClient";
+
 import "leaflet/dist/leaflet.css";
-import "../css/maps.css";
 
-const MAP_WIDTH = 1600;
-const MAP_HEIGHT = 1000;
+const DEFAULT_MAP_WIDTH = 1600;
+const DEFAULT_MAP_HEIGHT = 1000;
 
-const mapBounds = [
-	[0, 0],
-	[MAP_HEIGHT, MAP_WIDTH],
-];
+function MapUpdater({ bounds }) {
+  const map = useMap();
 
-const floorPlans = {
-	0: {
-		url: "/floors/DrosdickGroundFloor.png",
-		name: "Ground Floor"
-	},
-	1: {
-		url: "/floors/DrosdickFirstFloor.png",
-		name: "First Floor"
-	}
-};
+  useEffect(() => {
+    map.setMaxBounds(bounds);
+    map.fitBounds(bounds);
+  }, [map, bounds]);
 
-const emptyRooms = {
-	type: "FeatureCollection",
-	features: []
-};
-
-//creating a legend for the map
-const ROOM_COLORS = {
-	"Administrative Offices": "#e01111",
-	"Classroom": "#da5400",
-	"Dining": "#31a9e5",
-	"Elevator": "#bd13db",
-	"Graduate Space": "#e01111",
-	"Laboratory": "#73a880",
-	"Meeting Room": "#f50b7c",
-	"Restroom": "#fbff00",
-	"Stairs": "#b0740e",
-	"Study Space": "#1b0bf1",
-};
-
-function getRoomColor(type) {
-	return ROOM_COLORS[type] ?? "#ffffff"; // Default color if type is not found
-}
-
-function normalizeRoomType(type) {
-	return String(type ?? "Unknown").trim();
-}
-
-function RoomLayer({
-	room,
-	selected,
-	getRoomColor,
-	addRoomPopup,
-}) {
-	const layerRef = useRef(null);
-	const map = useMap();
-
-	const roomType = room.properties?.type ?? "Unknown";
-
-	useEffect(() => {
-		if (!selected || !layerRef.current) {
-			return;
-		}
-
-		const roomLayer = layerRef.current;
-		const bounds = roomLayer.getBounds();
-
-		map.fitBounds(bounds, {
-			padding: [80, 80],
-			maxZoom: 2,
-			animate: true,
-		});
-
-		roomLayer.eachLayer((layer) => {
-			layer.openPopup();
-		});
-	}, [selected, map]);
-
-	return(
-		<GeoJSON
-			ref={layerRef}
-			data={room}
-			style={{
-				color: getRoomColor(roomType),
-				weight: 2,
-				fillColor: getRoomColor(roomType),
-				fillOpacity: 0.3,
-			}}
-			onEachFeature={addRoomPopup}
-		/>
-	);
+  return null;
 }
 
 function Maps() {
-	//state declarations
-	const [selectedFloor, setSelectedFloor] = useState(1);
-	const [buildingRooms, setBuildingRooms] = useState(emptyRooms);
-	const [hiddenTypes, setHiddenTypes] = useState(new Set());
-	const [searchParams,setSearchParams] = useSearchParams();
-	const selectedRoomId = searchParams.get("room");
-	//supabase add
-	const [buildings, setBuildings] = useState([]);
-	const [loading, setLoading] = useState(true);
-	const building = buildings[0];
+  const [building, setBuilding] = useState(null);
+  const [floors, setFloors] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [selectedFloor, setSelectedFloor] = useState(null);
 
-	const roomTypes = useMemo(() => {
-		const types = buildingRooms.features.map((room) => room.properties.type);
+  const [loadingBuilding, setLoadingBuilding] =
+    useState(true);
 
-		return [...new Set(types)].sort();
-	}, [buildingRooms]);
+  const [loadingRooms, setLoadingRooms] =
+    useState(false);
 
-	//supbase add
-	useEffect(() => {
-		async function testSupabase() {
-			const { data, error } = await supabase.from("buildings").select("*");
+  const [error, setError] = useState(null);
 
-			console.log("Supabase buildings data:", data);
-			console.log("Supabase buildings error:", error);
+  /*
+   * 1. Load Drosdick Hall and its floors.
+   */
+  useEffect(() => {
+    async function loadBuilding() {
+      setLoadingBuilding(true);
+      setError(null);
 
-			if (error) {
-				console.error("Supabase connection failed: ", error,);
-				setLoading(false);
-				return;
-			}
+      const { data, error: buildingError } =
+        await supabase
+          .from("buildings")
+          .select(`
+            id,
+            name,
+            description,
+            floors (
+              id,
+              building_id,
+              level,
+              name,
+              image_url,
+              map_width,
+              map_height
+            )
+          `)
+          .eq("id", 1)
+          .single();
 
-			console.log("Supabase buildings:", data,);
-			setBuildings(data);
-			setLoading(false);
-		}
-		testSupabase();
-	}, []);
-	useEffect(() => {
-		if(!selectedRoomId) {
-			return;
-		}
+      console.log("Building response:", {
+        data,
+        buildingError,
+      });
 
-		const selectedRoom = buildingRooms.features.find(
-			(room) => String(room.properties.id) === String(selectedRoomId),
-		);
+      if (buildingError) {
+        console.error(
+          "Building loading error:",
+          buildingError
+        );
 
-		if (selectedRoom) {
-			setSelectedFloor(
-				Number(selectedRoom.properties.level),
-			);
-		}
-	}, [buildingRooms, selectedRoomId]);
-	useEffect(() => {
-		async function loadRooms() {
-			try {
-				const response = await fetch("../data/FirstFloor2.csv");
+        setError(buildingError.message);
+        setLoadingBuilding(false);
+        return;
+      }
 
-				if (!response.ok) {
-					throw new Error(`HTTP error! status: ${response.status}`);
-				}
+      const sortedFloors = [
+        ...(data.floors ?? []),
+      ].sort((a, b) => a.level - b.level);
 
-				const csvText = await response.text();
+      setBuilding(data);
+      setFloors(sortedFloors);
 
-if (csvText.trimStart().startsWith("<")) {
-    throw new Error("Got HTML instead of CSV; check that the file is in public/data/");
-}
-				console.log("Loaded CSV text:", csvText);
-				const rooms = parseRoomsCSV(csvText, MAP_HEIGHT);
+      /*
+       * Start on the first floor when available.
+       */
+      const startingFloor =
+        sortedFloors.find(
+          (floor) => floor.name === "First Floor"
+        ) ??
+        sortedFloors.find(
+          (floor) => floor.level === 1
+        ) ??
+        sortedFloors[0];
 
-				console.log("Parsed room data:", rooms);
-				setBuildingRooms(rooms);
-			} catch (error) {
-				console.error("Error loading room data:", error);
-			}
-		}
-		loadRooms();
-	}, []);
+      setSelectedFloor(
+        startingFloor?.level ?? null
+      );
 
-	const visibleRoomFeatures = useMemo(() => {
-		return buildingRooms.features.filter((room) => {
-			const roomId = String(room.properties.id);
-			const roomType = normalizeRoomType(room.properties.type);
+      setLoadingBuilding(false);
+    }
 
-			const correctFloor = Number(room.properties.level) === selectedFloor;
+    loadBuilding();
+  }, []);
 
-			const isSelected = roomId === String(selectedRoomId);
+  /*
+   * 2. Determine the selected floor record.
+   *
+   * This must appear before the room-loading effect.
+   */
+  const currentFloor = useMemo(() => {
+    return (
+      floors.find(
+        (floor) => floor.level === selectedFloor
+      ) ?? null
+    );
+  }, [floors, selectedFloor]);
 
-			const typeIsVisible = !hiddenTypes.has(roomType);
+  /*
+   * 3. Load rooms for the selected floor.
+   */
+  useEffect(() => {
+    const floorId = currentFloor?.id;
 
-			return (
-				correctFloor && (isSelected || typeIsVisible)
-			);
-		});
-	},	[buildingRooms, selectedFloor, hiddenTypes, selectedRoomId,]);
-	/*
-	const visibleRooms = useMemo(() => ({
-		...buildingRooms,
-		features: buildingRooms.features.filter(
-			(room) => room.properties.level === selectedFloor &&
-				!hiddenTypes.has(room.properties.type)
-		),
-	}),
-	[buildingRooms, selectedFloor],
-	);
-	*/
+    if (!floorId) {
+      setRooms([]);
+      return;
+    }
 
-	//toggles the visibility of a room type on the map
-	function toggleRoomType(type) {
-		const normalizedType = normalizeRoomType(type);
+    let cancelled = false;
 
-		setHiddenTypes((currentTypes) => {
-			const updatedTypes = new Set(currentTypes);
+    async function loadRooms() {
+      setLoadingRooms(true);
+      setError(null);
 
-			if(updatedTypes.has(normalizedType)) {
-				updatedTypes.delete(normalizedType);
-			} else {
-				updatedTypes.add(normalizedType);
-			}
+      console.log(
+        "Loading rooms for floor:",
+        currentFloor
+      );
 
-			return updatedTypes;
-		});
-	}
+      const { data, error: roomError } =
+        await supabase
+          .from("rooms")
+          .select(`
+            id,
+            floor_id,
+            name,
+            room_number,
+            description,
+            category,
+            coordinates:polygon
+          `)
+          .eq("floor_id", floorId)
+          .order("name", { ascending: true });
 
-	function showAllRoomTypes() {
-		setHiddenTypes(new Set());
-	}
+      console.log("Raw room query result:", {
+        floorId,
+        roomCount: data?.length,
+        data,
+        roomError,
+      });
 
-	function hideAllRoomTypes() {
-		setHiddenTypes(new Set(roomTypes));
+      if (cancelled) {
+        return;
+      }
 
-		//remove the selected room from the url
-		const updatedParams = new URLSearchParams(searchParams,);
+      if (roomError) {
+        console.error(
+          "Room loading error:",
+          roomError
+        );
 
-		updatedParams.delete("room");
+        setError(roomError.message);
+        setRooms([]);
+      } else {
+        setRooms(data ?? []);
+      }
 
-		setSearchParams(updatedParams, {
-			replace: true,
-		});
-	}
+      setLoadingRooms(false);
+    }
 
-	//creates overlay popups for each room on the map
-	function addRoomPopup(feature, layer) {
-		const properties = feature?.properties ?? {};
-		const name = properties.name || "Unnamed location";
-		const roomNumber = properties.description || "";
-		const type = properties.type || "Unknown";
-		const level = floorPlans[properties.level].name || "";
+    loadRooms();
 
-		layer.bindPopup(
-			`<strong>${name}</strong><br/>
-			Floor: ${level}<br/>
-			Location: ${roomNumber}<br/>
-			${type}`);
-	}
-	//prints coordinates of the point clicked on the map to the console
-	function handleCoordinateChange(coordinate) {
-		console.log(`Map point: [${coordinate.x}, ${coordinate.y}]`);
-	}
+    return () => {
+      cancelled = true;
+    };
+  }, [currentFloor?.id]);
 
-	console.log("Hidden types:", [...hiddenTypes]);
+  /*
+   * 4. Set the dimensions for the current floor.
+   */
+  const mapWidth =
+    currentFloor?.map_width ?? DEFAULT_MAP_WIDTH;
 
-console.log(
-  "Visible rooms:",
-  visibleRoomFeatures.map((room) => ({
-    name: room.properties.name,
-    type: room.properties.type,
-  })),
-);
+  const mapHeight =
+    currentFloor?.map_height ?? DEFAULT_MAP_HEIGHT;
 
-	return (
-		<main className="maps-page">
-			<Navbar />
-			<header className="maps-header">
-				<div>
-					//load building name from supabase
-					<h1>{loading ? "Loading building..." : `${building?.name ?? "Building"} Map`}</h1>
-					<br/>
-					<p>Select a floor, then choose a room.</p>
-				</div>
+  const mapBounds = useMemo(
+    () => [
+      [0, 0],
+      [mapHeight, mapWidth],
+    ],
+    [mapHeight, mapWidth]
+  );
 
-				<div className="floor-selector" aria-label="Choose a floor">
-					{Object.keys(floorPlans).map((floor) => {
-						const floorNumber = Number(floor);
-						return (
-							<button
-								key={floor} type="button"
-								className={selectedFloor === floorNumber ? "active-floor" : ""}
-								onClick={() => setSelectedFloor(floorNumber)}
-								> {floorPlans[floor].name} </button>
-						);
-					})}
-				</div>
-			</header>
-			<div className="map-wrapper">
-				<aside className="room-type-legend">
-					<div className="legend-header">
-						<h2>Room Types</h2>
+  /*
+   * 5. Convert the Supabase room rows into GeoJSON.
+   */
+  const visibleRooms = useMemo(() => {
+    console.log(
+      "Rooms before GeoJSON conversion:",
+      rooms
+    );
 
-						<div className="legend-actions">
-							<button type="button" onClick={showAllRoomTypes}>Show All</button>
-							<button type="button" onClick={hideAllRoomTypes}>Hide All</button>
-						</div>
-					</div>
+    const features = rooms
+      .map((room) => {
+        if (!Array.isArray(room.coordinates)) {
+          console.warn(
+            `Room ${room.id} has invalid coordinates`,
+            room.coordinates
+          );
 
-					<div className="legend-options">
-						{roomTypes.map((normalizedType) => (
-							<label key={normalizedType} className="legend-option">
-								<input type="checkbox"
-									checked={!hiddenTypes.has(normalizedType)}
-									onChange={() => toggleRoomType(normalizedType)}
-									/>
-								<span className="legend-color" style={{ backgroundColor: getRoomColor(normalizedType) }}/>
+          return null;
+        }
 
-								<span className="legend-text">
-									{normalizedType}
-								</span>
-							</label>
-						))}
-					</div>
-						<div className="clear-location">
-							<button type="button" onClick={hideAllRoomTypes}>Clear Room Location</button>
-						</div>
-				</aside>
-			<MapContainer
-				crs={L.CRS.Simple}
-				bounds={mapBounds}
-				minZoom={-2}
-				maxZoom={4}
-				maxBounds={mapBounds}
-				maxBoundsViscosity={1}
-				className="indoor-map"
-			>
-				<ImageOverlay key={`image-${selectedFloor}`} url={floorPlans[selectedFloor].url} bounds={mapBounds} />
-				<CoordinatePicker imageHeight={MAP_HEIGHT} onCoordinateChange={handleCoordinateChange} />
-				{visibleRoomFeatures.map((room) => {
-					const roomId = String(room.properties.id);
+        if (room.coordinates.length < 3) {
+          console.warn(
+            `Room ${room.id} has too few points`,
+            room.coordinates
+          );
 
-					return (
-						<RoomLayer key={`${selectedFloor}-${roomId}`} room={room} selected={roomId === String(selectedRoomId)}
-					getRoomColor={getRoomColor}
-					addRoomPopup={addRoomPopup}/>
-					/*<GeoJSON
-						key={`${selectedFloor}-${roomId}`}
-						data={room}
-						style={{
-							color: getRoomColor(roomType),
-							weight: 2,
-							fillColor: getRoomColor(roomType),
-							fillOpacity: 0.3,
-						}}
-						onEachFeature={addRoomPopup}
-					/>*/
-					);
-				})}
-			</MapContainer>
-			</div>
-		</main>
-	);
+          return null;
+        }
+
+        /*
+         * Convert image Y coordinates into Leaflet Y
+         * coordinates.
+         */
+        const points = room.coordinates.map(
+          ([x, imageY]) => [
+            Number(x),
+            mapHeight - Number(imageY),
+          ]
+        );
+
+        /*
+         * Reject coordinates that could not be converted
+         * into numbers.
+         */
+        const hasInvalidPoint = points.some(
+          ([x, y]) =>
+            !Number.isFinite(x) ||
+            !Number.isFinite(y)
+        );
+
+        if (hasInvalidPoint) {
+          console.warn(
+            `Room ${room.id} has non-numeric coordinates`,
+            room.coordinates
+          );
+
+          return null;
+        }
+
+        /*
+         * Close the polygon if necessary.
+         */
+        const firstPoint = points[0];
+        const lastPoint =
+          points[points.length - 1];
+
+        if (
+          firstPoint[0] !== lastPoint[0] ||
+          firstPoint[1] !== lastPoint[1]
+        ) {
+          points.push([...firstPoint]);
+        }
+
+        return {
+          type: "Feature",
+
+          geometry: {
+            type: "Polygon",
+            coordinates: [points],
+          },
+
+          properties: {
+            id: String(room.id),
+            name: room.name,
+            room_number: room.room_number,
+            description: room.description,
+            category: room.category,
+            type: room.category,
+            level: selectedFloor,
+          },
+        };
+      })
+      .filter(Boolean);
+
+    console.log(
+      "GeoJSON room features:",
+      features
+    );
+
+    return {
+      type: "FeatureCollection",
+      features,
+    };
+  }, [rooms, mapHeight, selectedFloor]);
+
+  /*
+   * 6. Bind a popup to every room polygon.
+   */
+  function addRoomPopup(feature, layer) {
+    const room = feature.properties ?? {};
+
+    const popupContent =
+      document.createElement("div");
+
+    popupContent.className = "room-popup";
+
+    const title =
+      document.createElement("strong");
+
+    title.textContent =
+      room.name ?? "Unnamed room";
+
+    popupContent.appendChild(title);
+
+    const floor =
+      document.createElement("div");
+
+    floor.textContent =
+      `Floor: ${room.level ?? "Unknown"}`;
+
+    popupContent.appendChild(floor);
+
+    const roomNumber = document.createElement("div");
+
+    roomNumber.textContent = `Room Number: ${room.room_number ?? "Unknown"}`;
+    
+    popupContent.appendChild(roomNumber);
+
+    const category =
+      document.createElement("div");
+
+    category.textContent =
+      `Category: ${
+        room.category ?? "Uncategorized"
+      }`;
+
+    popupContent.appendChild(category);
+
+    if (room.description) {
+      const description =
+        document.createElement("p");
+
+      description.textContent =
+        room.description;
+
+      description.style.marginBottom = "0";
+
+      popupContent.appendChild(description);
+    }
+
+    layer.bindPopup(popupContent, {
+      maxWidth: 300,
+      closeButton: true,
+    });
+  }
+
+  function handleCoordinateChange(coordinate) {
+    console.log(
+      `Map point: [${coordinate.x}, ${coordinate.y}]`
+    );
+  }
+
+  /*
+   * 7. Style rooms by category.
+   */
+  function getRoomStyle(feature) {
+    const category =
+      feature?.properties?.category
+        ?.trim()
+        .toLowerCase() ?? "";
+
+    let fillColor = "#3b82f6";
+
+    if (category === "stairs") {
+      fillColor = "#f59e0b";
+    } else if (category === "restroom") {
+      fillColor = "#8b5cf6";
+    } else if (category === "laboratory") {
+      fillColor = "#22c55e";
+    } else if (category === "classroom") {
+      fillColor = "#ef4444";
+    } else if (category === "study space") {
+      fillColor = "#06b6d4";
+    } else if (category === "meeting room") {
+      fillColor = "#ec4899";
+    }
+
+    return {
+      color: "#172554",
+      weight: 2,
+      fillColor,
+      fillOpacity: 0.3,
+      interactive: true,
+    };
+  }
+
+  /*
+   * All hooks are above these conditional returns.
+   */
+  if (loadingBuilding) {
+    return (
+      <p>Loading Drosdick Hall map...</p>
+    );
+  }
+
+  if (error && !building) {
+    return (
+      <p>Could not load map: {error}</p>
+    );
+  }
+
+  if (!currentFloor) {
+    return <p>No floor plans were found.</p>;
+  }
+
+  return (
+    <main className="maps-page">
+      <header className="maps-header">
+        <div>
+          <h1>
+            {building?.name ?? "Building"} Map
+          </h1>
+
+          <p>
+            {building?.description ??
+              "Select a floor, then choose a room."}
+          </p>
+        </div>
+
+        <div
+          className="floor-selector"
+          aria-label="Choose a floor"
+        >
+          {floors.map((floor) => (
+            <button
+              key={floor.id}
+              type="button"
+              className={
+                selectedFloor === floor.level
+                  ? "active-floor"
+                  : ""
+              }
+              onClick={() =>
+                setSelectedFloor(floor.level)
+              }
+            >
+              {floor.name}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {error && (
+        <p className="map-error">
+          Could not load rooms: {error}
+        </p>
+      )}
+
+      {loadingRooms && (
+        <p>Loading rooms...</p>
+      )}
+
+      <MapContainer
+        crs={L.CRS.Simple}
+        bounds={mapBounds}
+        minZoom={-2}
+        maxZoom={4}
+        maxBounds={mapBounds}
+        maxBoundsViscosity={1}
+        className="indoor-map"
+      >
+        <MapUpdater bounds={mapBounds} />
+
+        <ImageOverlay
+          key={`image-${currentFloor.id}`}
+          url={currentFloor.image_url}
+          bounds={mapBounds}
+        />
+
+        <CoordinatePicker
+          imageHeight={mapHeight}
+          onCoordinateChange={
+            handleCoordinateChange
+          }
+        />
+
+        <GeoJSON
+          key={`rooms-${currentFloor.id}-${rooms
+            .map((room) => room.id)
+            .join("-")}`}
+          data={visibleRooms}
+          style={getRoomStyle}
+          onEachFeature={addRoomPopup}
+          interactive={true}
+        />
+      </MapContainer>
+    </main>
+  );
 }
 
 export default Maps;
