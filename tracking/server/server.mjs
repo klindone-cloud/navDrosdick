@@ -1,15 +1,27 @@
 // navDrosdick live tracking server. Runs on the Raspberry Pi (or any computer
 // for testing). No npm dependencies; just `node server.mjs`.
 //
-//   POST /api/readings  <- ESP32 scanners send what they hear
-//   GET  /api/stream    -> live positions for the website (Server-Sent Events)
-//   GET  /api/state     -> one-off JSON snapshot (handy for debugging)
-//   GET  /api/nodes     -> scanner layout from nodes.json
-//   GET  /*             -> the built website (dist/), so phones on the Pi's
-//                          WiFi can open http://10.42.0.1
+//   POST   /api/readings      <- scanners (WiFi) or serial_bridge.py (USB) send what they hear
+//   GET    /api/stream        -> live positions for the website (Server-Sent Events)
+//   GET    /api/state         -> one-off JSON snapshot (handy for debugging)
+//   GET    /api/nodes         -> scanner layout + model
+//   POST   /api/nodes/:id     <- place / rename a scanner   {name, floor, x, y, txPower}
+//   DELETE /api/nodes/:id     <- forget a scanner
+//   POST   /api/model         <- calibration {txPower, pathLossExponent, pxPerMeter}
+//   GET    /api/samples       -> raw RSSI for calibration  ?tag=&node=&seconds=
+//   GET    /api/info          -> this machine's addresses (for the QR code page)
+//   POST   /api/nav           <- a phone started/stopped directions {tag, room, roomName}
+//                                (shown on /live so advisors see the route too)
+//   GET    /*                 -> the built website (dist/), so phones on the Pi's
+//                                WiFi can open http://10.42.0.1
+//
+// New scanners are added to nodes.json automatically the first time they
+// report; place them on the map from /setup. Set ADMIN_KEY to require a key
+// for the setup/calibration endpoints (the website asks for it once).
 
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createTracker } from "./positioning.mjs";
@@ -17,21 +29,70 @@ import { createTracker } from "./positioning.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
 const NODES_FILE = process.env.NODES_FILE ?? path.join(here, "nodes.json");
+const ADMIN_KEY = process.env.ADMIN_KEY ?? "";
 const DIST_DIR = process.env.DIST_DIR ??
     [path.join(here, "dist"), path.join(here, "..", "..", "dist")].find((d) => fs.existsSync(d));
 const TICK_MS = 500;
+const MAX_NODES = 64;
+const NODE_ID_RE = /^[A-Za-z0-9_-]{1,24}$/;
 
-const config = JSON.parse(fs.readFileSync(NODES_FILE, "utf8"));
-const tracker = createTracker(config);
+let config = loadConfig();
+const tracker = createTracker(() => config);
 const clients = new Set();
+const navs = new Map(); // tag -> {tag, room, roomName, t}
+const NAV_TTL_MS = 30 * 1000; // phones re-send every 10 s while navigating
+
+function snapshot() {
+    const snap = tracker.snapshot();
+    const now = Date.now();
+    for (const [tag, nav] of navs) if (now - nav.t > NAV_TTL_MS) navs.delete(tag);
+    snap.navs = [...navs.values()];
+    return snap;
+}
+
+// ---------- config (nodes.json) ----------
+
+function loadConfig() {
+    try {
+        const cfg = JSON.parse(fs.readFileSync(NODES_FILE, "utf8"));
+        cfg.nodes = Array.isArray(cfg.nodes) ? cfg.nodes : [];
+        cfg.model = cfg.model ?? {};
+        return cfg;
+    } catch (err) {
+        if (err.code !== "ENOENT") console.error(`could not read ${NODES_FILE}: ${err.message}`);
+        return { model: {}, nodes: [] };
+    }
+}
+
+let saveTimer = null;
+function saveConfig() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+        const tmp = NODES_FILE + ".tmp";
+        fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + "\n");
+        fs.renameSync(tmp, NODES_FILE);
+    }, 200);
+}
+
+function ensureNode(nodeId) {
+    if (config.nodes.some((n) => n.id === nodeId)) return true;
+    if (!NODE_ID_RE.test(nodeId) || config.nodes.length >= MAX_NODES) return false;
+    config.nodes.push({ id: nodeId, name: nodeId, floor: 1, x: null, y: null });
+    console.log(`new scanner ${nodeId}: open /setup to place it on the map`);
+    saveConfig();
+    return true;
+}
 
 // ---------- helpers ----------
 
+const CORS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Admin-Key",
+};
+
 function sendJson(res, status, body) {
-    res.writeHead(status, {
-        "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": "*",
-    });
+    res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS });
     res.end(JSON.stringify(body));
 }
 
@@ -50,15 +111,25 @@ function readBody(req, limit = 16 * 1024) {
     });
 }
 
+async function readJson(req) {
+    const text = await readBody(req);
+    return text ? JSON.parse(text) : {};
+}
+
+function isAdmin(req) {
+    return !ADMIN_KEY || req.headers["x-admin-key"] === ADMIN_KEY;
+}
+
+const num = (v) => (v === null || v === "" || v === undefined ? null : Number(v));
+
 // Accepts either
 //   {"node":"N1","readings":[{"tag":"NAVTAG-1","rssi":-61}, ...]}
 // or a single reading
 //   {"node":"N1","tag":"NAVTAG-1","rssi":-61}
 // An empty readings array is a heartbeat ("I'm alive, heard nothing").
-function handleReadings(body) {
-    const msg = JSON.parse(body);
+function handleReadings(msg) {
     const nodeId = String(msg.node ?? "");
-    if (!tracker.hasNode(nodeId)) return { ok: false, error: `unknown node "${nodeId}" (add it to nodes.json)` };
+    if (!ensureNode(nodeId)) return { ok: false, error: `bad or too many node ids ("${nodeId}")` };
 
     const list = Array.isArray(msg.readings) ? msg.readings : msg.tag ? [msg] : [];
     tracker.markNodeSeen(nodeId);
@@ -66,10 +137,53 @@ function handleReadings(body) {
     for (const r of list) {
         const rssi = Number(r.rssi);
         if (typeof r.tag !== "string" || !Number.isFinite(rssi) || rssi > 0 || rssi < -120) continue;
-        tracker.addReading(nodeId, r.tag.slice(0, 32), rssi);
+        // another node's beacon: keep for calibration, don't track it as a tag
+        if (r.tag.startsWith("NAVNODE-")) tracker.addSample(r.tag.slice(0, 32), nodeId, rssi);
+        else tracker.addReading(nodeId, r.tag.slice(0, 32), rssi);
         accepted++;
     }
     return { ok: true, accepted };
+}
+
+function updateNode(nodeId, body) {
+    if (!ensureNode(nodeId)) return { ok: false, error: "bad node id" };
+    const node = config.nodes.find((n) => n.id === nodeId);
+    if (typeof body.name === "string") node.name = body.name.slice(0, 60);
+    for (const key of ["x", "y", "floor", "txPower"]) {
+        if (!(key in body)) continue;
+        const v = num(body[key]);
+        if (v !== null && !Number.isFinite(v)) return { ok: false, error: `${key} must be a number` };
+        if (v === null && key === "txPower") delete node.txPower;
+        else node[key] = v === null ? null : Math.round(v * 10) / 10;
+    }
+    saveConfig();
+    return { ok: true, node };
+}
+
+function updateModel(body) {
+    const limits = { txPower: [-100, -20], pathLossExponent: [1, 6], pxPerMeter: [1, 200],
+                     rssiSmoothing: [0.05, 1], posSmoothing: [0.05, 1], maxNodes: [1, 8], maxSpeed: [0.5, 10] };
+    for (const [key, [lo, hi]] of Object.entries(limits)) {
+        if (!(key in body)) continue;
+        const v = Number(body[key]);
+        if (!Number.isFinite(v) || v < lo || v > hi) return { ok: false, error: `${key} must be ${lo}..${hi}` };
+        config.model[key] = Math.round(v * 100) / 100;
+    }
+    saveConfig();
+    return { ok: true, model: config.model };
+}
+
+function median(list) {
+    if (!list.length) return null;
+    const s = [...list].sort((a, b) => a - b);
+    const mid = s.length >> 1;
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+function lanAddresses() {
+    return Object.values(os.networkInterfaces()).flat()
+        .filter((a) => a && a.family === "IPv4" && !a.internal)
+        .map((a) => a.address);
 }
 
 const MIME = {
@@ -92,46 +206,89 @@ function serveStatic(req, res) {
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
         file = path.join(DIST_DIR, "index.html"); // SPA fallback for /maps etc.
     }
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream" });
+    const ext = path.extname(file).toLowerCase();
+    res.writeHead(200, {
+        "Content-Type": MIME[ext] ?? "application/octet-stream",
+        // hashed assets can be cached; index.html must not be
+        "Cache-Control": file.includes(`${path.sep}assets${path.sep}`) ? "max-age=31536000, immutable" : "no-cache",
+    });
     fs.createReadStream(file).pipe(res);
 }
 
 // ---------- server ----------
 
 const server = http.createServer(async (req, res) => {
-    const { pathname } = new URL(req.url, "http://x");
+    const url = new URL(req.url, "http://x");
+    const { pathname } = url;
 
     try {
         if (req.method === "OPTIONS") {
-            res.writeHead(204, {
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Methods": "GET, POST",
-                "Access-Control-Allow-Headers": "Content-Type",
-            });
+            res.writeHead(204, CORS);
             return res.end();
         }
 
         if (pathname === "/api/readings" && req.method === "POST") {
-            const result = handleReadings(await readBody(req));
+            const result = handleReadings(await readJson(req));
             return sendJson(res, result.ok ? 200 : 400, result);
         }
 
         if (pathname === "/api/stream" && req.method === "GET") {
             res.writeHead(200, {
                 "Content-Type": "text/event-stream",
-                "Cache-Control": "no-cache",
+                "Cache-Control": "no-cache, no-transform",
                 Connection: "keep-alive",
-                "Access-Control-Allow-Origin": "*",
+                "X-Accel-Buffering": "no",
+                ...CORS,
             });
             res.write(`retry: 3000\n\n`);
-            res.write(`data: ${JSON.stringify(tracker.snapshot())}\n\n`);
+            res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
             clients.add(res);
             req.on("close", () => clients.delete(res));
             return;
         }
 
-        if (pathname === "/api/state") return sendJson(res, 200, tracker.snapshot());
-        if (pathname === "/api/nodes") return sendJson(res, 200, config);
+        if (pathname === "/api/state") return sendJson(res, 200, snapshot());
+        if (pathname === "/api/nodes" && req.method === "GET") return sendJson(res, 200, config);
+        if (pathname === "/api/info") {
+            return sendJson(res, 200, { hostname: os.hostname(), ips: lanAddresses(), port: PORT,
+                                        adminKeyRequired: Boolean(ADMIN_KEY) });
+        }
+        if (pathname === "/api/samples") {
+            const list = tracker.getSamples(url.searchParams.get("tag") ?? "", url.searchParams.get("node") ?? "",
+                                            Number(url.searchParams.get("seconds") ?? 8));
+            return sendJson(res, 200, { count: list.length, median: median(list), samples: list });
+        }
+
+        if (pathname === "/api/nav" && req.method === "POST") {
+            const body = await readJson(req);
+            const tag = String(body.tag ?? "").slice(0, 32);
+            if (!tag) return sendJson(res, 400, { ok: false, error: "tag required" });
+            if (body.room) navs.set(tag, { tag, room: String(body.room).slice(0, 40),
+                                           roomName: String(body.roomName ?? "").slice(0, 80), t: Date.now() });
+            else navs.delete(tag);
+            return sendJson(res, 200, { ok: true });
+        }
+
+        const nodeMatch = pathname.match(/^\/api\/nodes\/([^/]+)$/);
+        const mutating = (nodeMatch && (req.method === "POST" || req.method === "DELETE")) ||
+                         (pathname === "/api/model" && req.method === "POST");
+        if (mutating && !isAdmin(req)) return sendJson(res, 401, { ok: false, error: "admin key required" });
+
+        if (nodeMatch && req.method === "POST") {
+            const result = updateNode(decodeURIComponent(nodeMatch[1]), await readJson(req));
+            return sendJson(res, result.ok ? 200 : 400, result);
+        }
+        if (nodeMatch && req.method === "DELETE") {
+            const id = decodeURIComponent(nodeMatch[1]);
+            config.nodes = config.nodes.filter((n) => n.id !== id);
+            tracker.forgetNode(id);
+            saveConfig();
+            return sendJson(res, 200, { ok: true });
+        }
+        if (pathname === "/api/model" && req.method === "POST") {
+            const result = updateModel(await readJson(req));
+            return sendJson(res, result.ok ? 200 : 400, result);
+        }
         if (pathname.startsWith("/api/")) return sendJson(res, 404, { ok: false, error: "not found" });
 
         return serveStatic(req, res);
@@ -143,12 +300,14 @@ const server = http.createServer(async (req, res) => {
 // push the latest positions to every open map twice a second
 setInterval(() => {
     if (clients.size === 0) return;
-    const line = `data: ${JSON.stringify(tracker.snapshot())}\n\n`;
+    const line = `data: ${JSON.stringify(snapshot())}\n\n`;
     for (const res of clients) res.write(line);
 }, TICK_MS);
 
 server.listen(PORT, "0.0.0.0", () => {
     console.log(`navDrosdick tracker listening on port ${PORT}`);
-    console.log(`  scanners in layout: ${config.nodes.map((n) => n.id).join(", ")}`);
+    console.log(`  scanners in layout: ${config.nodes.map((n) => n.id).join(", ") || "(none yet, they add themselves)"}`);
+    console.log(`  layout file: ${NODES_FILE}${ADMIN_KEY ? "  (admin key required for setup)" : ""}`);
     console.log(`  serving website from: ${DIST_DIR ?? "(none - run npm run build)"}`);
+    for (const ip of lanAddresses()) console.log(`  http://${ip}:${PORT}`);
 });

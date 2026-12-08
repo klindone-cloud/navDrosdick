@@ -5,6 +5,9 @@ import Directory from "./pages/Directory";
 import Guide from "./pages/Guide";
 import Maps from "./pages/Maps";
 import LightTest from "./pages/LightTest";
+import Live from "./pages/Live";
+import Setup from "./pages/Setup";
+import BleTest from "./pages/BleTest";
 
 import "./css/style.css";
 
@@ -17,6 +20,9 @@ function App() {
                 <Route path="/guide" element={<Guide />} />
                 <Route path="/maps" element={<Maps />} />
                 <Route path="/lights" element={<LightTest />} />
+                <Route path="/live" element={<Live />} />
+                <Route path="/setup" element={<Setup />} />
+                <Route path="/bletest" element={<BleTest />} />
             </Routes>
         </BrowserRouter>
     );

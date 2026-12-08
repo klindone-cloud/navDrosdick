@@ -23,8 +23,9 @@ if ($LASTEXITCODE -ne 0) { throw "build failed" }
 
 $stage = Join-Path $env:TEMP "navdrosdick-deploy"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory "$stage\server" | Out-Null
+New-Item -ItemType Directory "$stage\server", "$stage\bridge" | Out-Null
 Copy-Item "tracking\server\*.mjs", "tracking\server\nodes.json" "$stage\server"
+Copy-Item "tracking\bridge\serial_bridge.py" "$stage\bridge"
 Copy-Item "tracking\pi\setup-pi.sh" $stage
 Copy-Item "dist" "$stage\dist" -Recurse
 # Windows line endings break bash scripts
