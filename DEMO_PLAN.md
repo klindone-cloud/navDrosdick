@@ -33,6 +33,17 @@ Not done or needs you:
 - [ ] Supabase keys (teammate), then `npm run snapshot`, so the offline copy matches the database
 - [ ] Optional: the Pi password, so `sudo` works (only needed for a full `deploy.ps1`)
 
+## Dry run / setup: open `/demo` on your phone
+
+`http://10.42.0.1/demo` walks through everything on one page and ticks each step off by itself:
+the map shows where the Pi and the 3 numbered scanners go, each scanner shows online/offline and how well
+it hears the tag, there's a 2-button calibration, and **Start the demo** opens `/maps` with directions
+to 105 already running from your live position (the next turn shows on the map, no scrolling).
+
+1. Plug the Pi in near scanner 2. If it's somewhere it knows the WiFi (the network it was set up on),
+   it joins that instead of making its own, and the scanners can't reach it.
+2. Phone: join `navDrosdick` / `drosdick`, open `10.42.0.1/demo`, and follow the steps.
+
 ## In Drosdick with the Pi (Tue/Wed)
 
 1. At home first: `.\tracking\pi\deploy.ps1` (Pi on your home WiFi).
