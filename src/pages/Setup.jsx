@@ -8,12 +8,10 @@ import LiveTrackingLayer from "../components/LiveTrackingLayer";
 import { useBuilding } from "../data/useBuilding";
 import useLiveTracking from "../live/useLiveTracking";
 import { api, getAdminKey, setAdminKey, trackerBase } from "../live/tracker";
+import { SAMPLE_SECONDS, measure, saveDistance, saveOneMeter } from "../live/calibrate";
 
 import "../css/maps.css";
 import "../css/nav.css";
-
-const SAMPLE_SECONDS = 6;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Phone page for installing scanners: place them on the map, calibrate the
 // distance model, and watch live RSSI / distance while walking around.
@@ -52,26 +50,14 @@ function Setup() {
         return promise.then(() => setMessage(ok)).catch((err) => setMessage(`Error: ${err.message}`));
     }
 
-    async function collect() {
-        await wait(SAMPLE_SECONDS * 1000);
-        const res = await api(`samples?tag=${encodeURIComponent(tag.id)}&node=${encodeURIComponent(node.id)}&seconds=${SAMPLE_SECONDS}`);
-        if (res.count < 3) throw new Error(`only ${res.count} readings; is the tag on and near ${node.id}?`);
-        return res.median;
-    }
+    const collect = () => measure(tag.id, node.id, node.name || node.id);
 
     async function calibrateOneMeter() {
         if (!tag || !node) return;
         setBusy("1m");
         setMessage(`Hold still, 1 m from ${node.name || node.id}... (${SAMPLE_SECONDS} s)`);
         try {
-            const rssi = Math.round(await collect());
-            if (applyAll) {
-                await api("model", { method: "POST", body: { txPower: rssi } });
-                await Promise.all(live.nodes.filter((n) => Number.isFinite(n.txPower))
-                    .map((n) => api(`nodes/${encodeURIComponent(n.id)}`, { method: "POST", body: { txPower: null } })));
-            } else {
-                await api(`nodes/${encodeURIComponent(node.id)}`, { method: "POST", body: { txPower: rssi } });
-            }
+            const rssi = await saveOneMeter(await collect(), node.id, live.nodes, applyAll);
             setMessage(`Saved: ${rssi} dBm at 1 m ${applyAll ? "for all scanners" : `for ${node.id}`}. Now try a farther distance.`);
         } catch (err) {
             setMessage(`Error: ${err.message}`);
@@ -86,9 +72,7 @@ function Setup() {
         setMessage(`Hold still, ${d} m from ${node.name || node.id}... (${SAMPLE_SECONDS} s)`);
         try {
             const rssi = await collect();
-            const n = (txFor(node) - rssi) / (10 * Math.log10(d));
-            if (!(n >= 1 && n <= 6)) throw new Error(`got n=${n.toFixed(2)}, which is off; redo the 1 m step first`);
-            await api("model", { method: "POST", body: { pathLossExponent: Math.round(n * 100) / 100 } });
+            const n = await saveDistance(rssi, d, txFor(node));
             setMessage(`Saved: signal fade n=${n.toFixed(2)} (RSSI ${Math.round(rssi)} dBm at ${d} m).`);
         } catch (err) {
             setMessage(`Error: ${err.message}`);

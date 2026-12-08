@@ -75,6 +75,13 @@ function Maps() {
 
     useEffect(() => {
         if (selectedRoom && selectedRoom.level !== null) setLevel(selectedRoom.level);
+        // "?go" (from /demo): start directions straight away, then drop it so "End directions" sticks
+        if (selectedRoom && params.has("go")) {
+            setNavigating(true);
+            const next = new URLSearchParams(params);
+            next.delete("go");
+            setParams(next, { replace: true });
+        }
     }, [selectedRoom?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const floor = floors.find((f) => f.level === level) ?? null;
@@ -187,7 +194,7 @@ function Maps() {
                         <h1>{data.building?.name ?? "Drosdick Hall"}</h1>
                         <p className="nv-sub">Search for a room or tap one on the map, then get directions.</p>
                     </div>
-                    <div className="floor-selector" aria-label="Choose a floor">
+                    <div className={`floor-selector ${navigating ? "nv-hide-phone" : ""}`} aria-label="Choose a floor">
                         {floors.map((f) => (
                             <button key={f.id} type="button" className={f.level === level ? "active-floor" : ""}
                                     onClick={() => setLevel(f.level)}>{f.name}</button>
@@ -195,7 +202,7 @@ function Maps() {
                     </div>
                 </header>
 
-                <div className="nv-search">
+                <div className={`nv-search ${navigating ? "nv-hide-phone" : ""}`}>
                     <input type="search" placeholder="Search rooms, e.g. 105, Brain Lab, restroom" value={query}
                            onChange={(e) => setQuery(e.target.value)} aria-label="Search rooms" />
                     {results.length > 0 && (
@@ -239,9 +246,13 @@ function Maps() {
                             <NavCamera floor={floor} points={nav?.points} me={meSnapped} active={Boolean(nav)} />
                             <FocusRoom floor={floor} room={navigating ? null : selectedRoom} />
                         </FloorMap>
-                        <div className={`nv-chip ${live.status}`}>
+                        <div className={`nv-chip ${live.status} ${nav ? "nav" : ""} ${arrived ? "arrived" : ""}`}>
                             <span className={`live-dot ${live.status}`} />
-                            {live.status === "live"
+                            {nav
+                                ? arrived ? `You've arrived at ${selectedRoom.name}`
+                                    : <><b>{nextStep && nextStep.meters > 0 ? `In ${nextStep.meters} m, ` : ""}{nextStep?.text}</b>
+                                        <small>{Math.max(1, Math.round(nav.meters))} m to go</small></>
+                                : live.status === "live"
                                 ? me ? `Live: you're ${meRoom ? `in ${meRoom.name}` : "in the hallway"}`
                                     : `Live tracking on · ${placedTags.length} tag${placedTags.length === 1 ? "" : "s"}`
                                 : "Live tracking offline"}

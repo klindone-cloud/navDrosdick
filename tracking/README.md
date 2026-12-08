@@ -38,6 +38,11 @@ Hot-reload dev instead: `npm run dev` (https on :5173, proxies `/api` to the tra
 
 No hardware? `npm run sim` adds 4 fake scanners and a walking tag; `npm run sim -- --cleanup` removes them.
 
+## Pages
+
+- `/demo`: phone checklist for setting up the demo (placement, scanners online, tag, calibration, start).
+- `/maps`: directions; `/live`: every tag and scanner; `/setup`: place scanners, calibrate, map scale.
+
 ## How positions are worked out
 
 `tracking/server/positioning.mjs` keeps a probability for every point along the hallways

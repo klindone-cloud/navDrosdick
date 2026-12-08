@@ -7,6 +7,7 @@ import Maps from "./pages/Maps";
 import LightTest from "./pages/LightTest";
 import Live from "./pages/Live";
 import Setup from "./pages/Setup";
+import Demo from "./pages/Demo";
 import BleTest from "./pages/BleTest";
 
 import "./css/style.css";
@@ -22,6 +23,7 @@ function App() {
                 <Route path="/lights" element={<LightTest />} />
                 <Route path="/live" element={<Live />} />
                 <Route path="/setup" element={<Setup />} />
+                <Route path="/demo" element={<Demo />} />
                 <Route path="/bletest" element={<BleTest />} />
             </Routes>
         </BrowserRouter>

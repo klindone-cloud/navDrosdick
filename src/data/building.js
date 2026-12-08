@@ -86,10 +86,19 @@ function normalize(raw) {
     return { source: raw.source ?? "snapshot", building: raw.building ?? { name: "Drosdick Hall" }, floors, rooms };
 }
 
+// A private address or *.local (but not localhost, where `npm run dev` runs) means
+// the page came from the Pi, whose network has no internet.
+function servedFromPi() {
+    const h = window.location.hostname;
+    return /^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h.endsWith(".local") || h === "nav.drosdick";
+}
+
 export async function loadBuilding() {
     if (cache) return cache;
     let raw;
     try {
+        // served by the Pi (its own WiFi, no internet): don't wait on Supabase at all
+        if (servedFromPi()) throw new Error("served from the Pi");
         raw = await withTimeout(fetchSupabase(), SUPABASE_TIMEOUT_MS);
         if (!raw.floors?.length) throw new Error("no floors in Supabase");
     } catch (err) {
