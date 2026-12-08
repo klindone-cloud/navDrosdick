@@ -113,13 +113,18 @@ function Maps() {
 
     const arrived = Boolean(nav && usingLive && nav.meters <= ARRIVED_M);
 
-    // tell the tracker (so /live shows the route) and the lights what we're doing
+    // tell the tracker what we're doing: /live shows the route, and the tracker
+    // favours positions along the route we're showing (keeps the dot from
+    // wandering into side hallways). Sent every few seconds as the route updates.
     const lightId = lightIdFor(selectedRoom);
+    const routeRef = useRef(null);
+    routeRef.current = nav?.points ?? null;
     useEffect(() => {
         if (!navigating || !meTagId || live.status !== "live") return;
-        const send = () => api("nav", { method: "POST", body: { tag: meTagId, room: selectedRoom?.id, roomName: selectedRoom?.name } }).catch(() => {});
+        const send = () => api("nav", { method: "POST", body: { tag: meTagId, room: selectedRoom?.id, roomName: selectedRoom?.name,
+                                                                 route: routeRef.current } }).catch(() => {});
         send();
-        const timer = setInterval(send, 10000);
+        const timer = setInterval(send, 3000);
         return () => {
             clearInterval(timer);
             api("nav", { method: "POST", body: { tag: meTagId, room: null } }).catch(() => {});

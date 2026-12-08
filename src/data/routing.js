@@ -113,6 +113,11 @@ function dedupe(points) {
 
 // Turn-by-turn from a polyline: [{text, meters}]
 export function directions(points, pxPerMeter, destination) {
+    // a first leg under 2 m is just the live dot sitting a little past a junction:
+    // start from the junction instead of saying "in 1 m, turn left"
+    while (points.length > 2 && Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) < 2 * pxPerMeter) {
+        points = points.slice(1);
+    }
     const steps = [];
     let run = 0;
     for (let i = 1; i < points.length; i++) {

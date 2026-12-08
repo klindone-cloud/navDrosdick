@@ -4,51 +4,47 @@
 
 1. Scan a QR code → the site opens on your phone with the **first-floor map**.
 2. Search or tap a room → **Directions** → a path from where you are to the room, which **updates as you
-   walk** (4 BLE scanners along the route; the blue dot snaps to the hallway).
+   walk** (3 BLE scanners along the route; the blue dot stays on the hallways).
 3. **Wall lights**: a separate, simple demo of the chase animation (`/lights`, one light node).
 4. **Advisors** follow along on their own phones at `/live`: everyone's dot plus the active route.
 
-## Status (Dec 7)
+## Status (Dec 8)
 
-Done and tested on the laptop (simulator + 1 real scanner):
+Done and tested on the desk with the real Pi and boards:
 
-- Scanner firmware: one sketch for every board, auto-named from the MAC, reports over USB and WiFi, configurable over serial
-- USB bridge, so scanners work plugged into a laptop or the Pi with no WiFi
-- Tracking server: scanners register themselves; placement and calibration are saved; least-squares trilateration with 2+ scanners; routes are shared with `/live`
-- `/maps`: search, room info, directions with hallway routing, live re-routing, turn-by-turn, arrival, optional wall-light hookup
-- `/live`, `/setup` (phone calibration and placement)
-- Map data works offline: Supabase when reachable, otherwise the bundled `public/data/building.json`
-- Pi deploy keeps calibration across redeploys and runs the USB bridge as a service
+- **Hardware:** 4 working ESP32-C3 boards. N2, N3 and N4 are the scanners (`mode scan`) and N1 is the tag
+  (`NAVTAG-1`). The board that seemed broken (MAC …57:F8) was stuck crashing on startup; reflashing
+  fixed it and it's now N3.
+- **WiFi fix:** these boards see the Pi's network but can't join at full WiFi power. The firmware now
+  uses 15 dBm, and all 3 scanners report to the Pi over its `navDrosdick` WiFi.
+- **Pi:** runs today's code (`deploy.ps1 -Quick`, no password needed). The 3 scanners are pre-placed at the
+  planned spots and the model is reset to defaults, ready for calibration in Drosdick.
+- **Tracking:** new hallway filter (see `tracking/README.md`). On the desk rig over the real Pi: about
+  1.2–1.5 m average error after the rig's own delay, with no big jumps. The old method averaged 10–11 m.
+- **Pages:** `/maps` directions to 105 follow the live dot (re-route, turn-by-turn, "You've arrived"),
+  and the dot glides instead of hopping. `/live` shows the scanners online and every tag.
 
-Not done or needs hardware:
+Not done or needs you:
 
-- [ ] Supabase keys (teammate): add to `.env.local` + Vercel env, then `npm run snapshot` so the offline copy matches the database
-- [ ] Calibration in Drosdick (the model defaults are guesses)
+- [ ] A quick look on your iPhone: join `navDrosdick` / `drosdick`, open `http://10.42.0.1/maps`
+- [ ] Unplug the Pi's power for 5 s and plug it back in; check `/live` comes back with 3/3 scanners
+- [ ] Calibration in Drosdick (the defaults are guesses)
 - [ ] Hallway graph check in Drosdick (`/maps?debug=1`); door positions are estimated from the floor plan
-- [ ] Wall lights following the live route (lights are phone-driven over BLE today; see "after Thursday")
-
-## Tonight (laptop + boards here)
-
-1. **Make a tag.** Plug in a second board, stop the bridge, run `.\tracking\esp32\flash.ps1 -Sketch tag`, then
-   power it from a power bank or phone charger. (Phones can't reliably advertise a custom BLE name; an ESP32
-   tag is the dependable option.)
-2. Run `npm run build`, `npm run tracker` and `npm run bridge`, then put your phone on the same network. Use Windows Mobile Hotspot if the
-   campus WiFi blocks it, and open `http://<laptop-ip>:8080/setup`.
-3. Walk toward and away from N-64A8 and watch the distance. Run **Calibrate 1 m**, then **Calibrate distance** at 3–5 m.
-4. Plug in more boards as scanners (`flash.ps1` with no arguments, one at a time). They show up in `/setup`.
-   To test triangulation in a small room, place them on the map **at their real spacing** (spacing in m × 13 = map px):
-   e.g. tap 4 points about 50 px apart for scanners 4 m apart in the room. Then watch `/live`.
+- [ ] Supabase keys (teammate), then `npm run snapshot`, so the offline copy matches the database
+- [ ] Optional: the Pi password, so `sudo` works (only needed for a full `deploy.ps1`)
 
 ## In Drosdick with the Pi (Tue/Wed)
 
 1. At home first: `.\tracking\pi\deploy.ps1` (Pi on your home WiFi).
-2. Pick the demo route. Suggested: **front entrance → Multispace Lab 105** (~50 m, and it's light-room 1).
-   Mount 4 scanners ~12–15 m apart, about chest height, not behind metal:
-   entrance vestibule → atrium south → elevator corner (east/west hall junction) → outside 105.
-   Each needs USB power (wall chargers or power banks). Scanners default to the Pi's network, so nothing needs reflashing.
+2. Demo route: **front entrance → Multispace Lab 105** (66 m). Mount the 3 scanners about chest height,
+   not behind metal, at these spots (already placed on the map):
+   **N2 right at the front entrance**, **N3 in the main hall just east of the atrium** (about halfway),
+   **N4 in the hall right outside 105**. The two end scanners must sit at the ends of the route, not a
+   few metres in. Each needs USB power (wall chargers or power banks). They join the Pi's WiFi by
+   themselves. Put the Pi near N3 so all three reach its WiFi easily.
 3. Power the Pi. With no known WiFi nearby it starts `navDrosdick` by itself after about 1 min (or run `sudo nav-ap-on`).
 4. Phone → join `navDrosdick` / `drosdick` → `http://10.42.0.1/setup`:
-   place the 4 scanners, run **Calibrate 1 m** and **Calibrate distance**, and measure **map scale** on a taped hallway length.
+   check the 3 scanner spots, run **Calibrate 1 m** and **Calibrate distance**, and measure **map scale** on a taped hallway length.
 5. Walk the route with the tag while watching `/maps` directions to 105 and `/live`. If the route cuts through walls,
    fix `public/data/routes-floor1.json` (click the map with `?debug=1` to read coordinates) and redeploy.
 6. Print the QR code for the published app.
@@ -56,7 +52,7 @@ Not done or needs hardware:
 
 ## Demo-day runbook
 
-- Arrive early, power the scanners and the Pi, then check `/live` shows 4/4 scanners online.
+- Arrive early, power the scanners and the Pi, then check `/live` shows 3/3 scanners online.
 - Advisors: scan the app QR → `/live`.
 - Presenter: carry the tag, open `/maps` on your phone, search "105" → **Directions** → walk.
 - Lights: run `/lights` from Chrome on an Android phone or the laptop on an **https** URL (the Vercel site or
