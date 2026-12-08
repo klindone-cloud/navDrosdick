@@ -5,9 +5,9 @@ function NavBar() {
     return (
         <nav className="navbar">
             <div className="navbar-logo">
-                <a href="/" className="logo">
+                <Link to="/" className="logo">
                     Navigating Drosdick
-                </a>
+                </Link>
             </div>
             <div className="navbar-links">
                 <ul className="nav-menu">
@@ -15,6 +15,7 @@ function NavBar() {
                     <li className="nav-item"><Link to="/directory">Directory</Link></li>
                     <li className="nav-item"><Link to="/guide">Guide</Link></li>
                     <li className="nav-item"><Link to="/maps">Maps</Link></li>
+                    <li className="nav-item"><Link to="/live">Live</Link></li>
                     <li className="nav-item"><Link to="/lights">Light Test</Link></li>
                 </ul>
             </div>

@@ -4,9 +4,13 @@
 // It just advertises the name below over BLE ~10 times a second; the scanner
 // nodes pick it up and the map shows where it is.
 //
-// No ESP32 to spare? A phone works too: install "nRF Connect", go to
-// Advertiser, add an advertisement with Complete Local Name "NAVTAG-phone"
-// (name must start with NAVTAG), and turn it on.
+// Flash with:  .\tracking\esp32\flash.ps1 -Sketch tag
+//
+// A phone can stand in, less reliably: the scanners only need to hear a BLE
+// advertisement whose name starts with NAVTAG. On Android, set the Bluetooth
+// device name to "NAVTAG-phone" and advertise it with nRF Connect (Advertiser,
+// include the device name). iPhones only advertise while an app like that is
+// open in the foreground.
 
 #include <BLEDevice.h>
 #include <BLEAdvertising.h>

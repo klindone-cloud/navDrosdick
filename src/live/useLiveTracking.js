@@ -1,34 +1,40 @@
 import { useEffect, useState } from "react";
+import { apiUrl } from "./tracker";
 
-// Subscribes to the Raspberry Pi tracking server's live stream.
-// The site talks to /api/stream on its own origin: the Pi serves the site
-// itself, and in `npm run dev` Vite proxies /api to the local server
-// (see vite.config.js). On Vercel there's no tracker, so this stays "offline".
-const STREAM_URL = "/api/stream";
-const RETRY_MS = 10000;
+// Subscribes to the tracking server's live stream (Server-Sent Events).
+// status: "connecting" | "live" | "offline". On Vercel with no tracker
+// configured this just stays "offline" and the map works without it.
+const RETRY_MS = 5000;
+const STALE_MS = 6000; // no frame for this long = treat as offline
+
+const EMPTY = { status: "connecting", tags: [], nodes: [], navs: [], model: null };
 
 export default function useLiveTracking() {
-    const [live, setLive] = useState({ status: "connecting", tags: [], nodes: [] });
+    const [live, setLive] = useState(EMPTY);
 
     useEffect(() => {
         let source = null;
         let retryTimer = null;
+        let staleTimer = null;
         let stopped = false;
 
+        const markOffline = () => setLive((prev) => ({ ...prev, status: "offline", tags: [] }));
+
         function connect() {
-            source = new EventSource(STREAM_URL);
+            source = new EventSource(apiUrl("stream"));
             source.onmessage = (e) => {
                 try {
                     const data = JSON.parse(e.data);
-                    setLive({ status: "live", tags: data.tags ?? [], nodes: data.nodes ?? [] });
+                    setLive({ status: "live", tags: data.tags ?? [], nodes: data.nodes ?? [], navs: data.navs ?? [], model: data.model ?? null });
+                    clearTimeout(staleTimer);
+                    staleTimer = setTimeout(markOffline, STALE_MS);
                 } catch {
                     /* ignore malformed frame */
                 }
             };
             source.onerror = () => {
-                // EventSource retries network drops on its own; if it gave up
-                // (e.g. no tracker at this address) try again later ourselves.
-                setLive((prev) => ({ ...prev, status: "offline", tags: [] }));
+                markOffline();
+                // EventSource retries network drops by itself; if it gave up, retry ourselves
                 if (source.readyState === EventSource.CLOSED && !stopped) {
                     retryTimer = setTimeout(connect, RETRY_MS);
                 }
@@ -39,24 +45,10 @@ export default function useLiveTracking() {
         return () => {
             stopped = true;
             clearTimeout(retryTimer);
+            clearTimeout(staleTimer);
             source?.close();
         };
     }, []);
 
     return live;
-}
-
-// ray-casting point-in-polygon on GeoJSON [x, y] rings
-export function roomAt(rooms, x, y, floor) {
-    return rooms.find((room) => {
-        if (Number(room.properties.level) !== floor) return false;
-        const ring = room.geometry.coordinates[0];
-        let inside = false;
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-            const [xi, yi] = ring[i];
-            const [xj, yj] = ring[j];
-            if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-        }
-        return inside;
-    });
 }
