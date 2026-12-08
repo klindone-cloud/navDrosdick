@@ -10,7 +10,7 @@
 //   POST   /api/model         <- calibration {txPower, pathLossExponent, pxPerMeter}
 //   GET    /api/samples       -> raw RSSI for calibration  ?tag=&node=&seconds=
 //   GET    /api/info          -> this machine's addresses (for the QR code page)
-//   POST   /api/nav           <- a phone started/stopped directions {tag, room, roomName}
+//   POST   /api/nav           <- a phone started/stopped directions {tag, room, roomName, route}
 //                                (shown on /live so advisors see the route too)
 //   GET    /*                 -> the built website (dist/), so phones on the Pi's
 //                                WiFi can open http://10.42.0.1
@@ -37,7 +37,8 @@ const MAX_NODES = 64;
 const NODE_ID_RE = /^[A-Za-z0-9_-]{1,24}$/;
 
 let config = loadConfig();
-const tracker = createTracker(() => config);
+const graphs = loadGraphs();
+const tracker = createTracker(() => config, { graphs, getRoute: (tag) => navs.get(tag)?.route ?? null });
 const clients = new Set();
 const navs = new Map(); // tag -> {tag, room, roomName, t}
 const NAV_TTL_MS = 30 * 1000; // phones re-send every 10 s while navigating
@@ -62,6 +63,24 @@ function loadConfig() {
         if (err.code !== "ENOENT") console.error(`could not read ${NODES_FILE}: ${err.message}`);
         return { model: {}, nodes: [] };
     }
+}
+
+// hallway graphs (routes-floorN.json) keep positions on the hallways; the site
+// ships them in dist/data, and the repo has them in public/data
+function loadGraphs() {
+    const out = {};
+    const dirs = [DIST_DIR && path.join(DIST_DIR, "data"), path.join(here, "..", "..", "public", "data")];
+    for (const dir of dirs.filter((d) => d && fs.existsSync(d))) {
+        for (const file of fs.readdirSync(dir).filter((f) => /^routes-floor\d+\.json$/.test(f))) {
+            try {
+                const g = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+                if (Number.isFinite(g.floor) && !(g.floor in out)) out[g.floor] = g;
+            } catch (err) {
+                console.error(`could not read ${file}: ${err.message}`);
+            }
+        }
+    }
+    return out;
 }
 
 let saveTimer = null;
@@ -96,7 +115,7 @@ function sendJson(res, status, body) {
     res.end(JSON.stringify(body));
 }
 
-function readBody(req, limit = 16 * 1024) {
+function readBody(req, limit = 32 * 1024) {
     return new Promise((resolve, reject) => {
         let data = "";
         req.on("data", (chunk) => {
@@ -162,7 +181,8 @@ function updateNode(nodeId, body) {
 
 function updateModel(body) {
     const limits = { txPower: [-100, -20], pathLossExponent: [1, 6], pxPerMeter: [1, 200],
-                     rssiSmoothing: [0.05, 1], posSmoothing: [0.05, 1], maxNodes: [1, 8], maxSpeed: [0.5, 10] };
+                     rssiSmoothing: [0.05, 1], posSmoothing: [0.05, 1], maxNodes: [1, 8], maxSpeed: [0.5, 10],
+                     hallways: [0, 1], rssiSigma: [1, 20], walkSpeed: [0.3, 5], momentum: [0, 1], switchRatio: [1, 10], routePrior: [0, 1], velMemory: [0.3, 10], avgRadius: [0.5, 30] };
     for (const [key, [lo, hi]] of Object.entries(limits)) {
         if (!(key in body)) continue;
         const v = Number(body[key]);
@@ -263,8 +283,12 @@ const server = http.createServer(async (req, res) => {
             const body = await readJson(req);
             const tag = String(body.tag ?? "").slice(0, 32);
             if (!tag) return sendJson(res, 400, { ok: false, error: "tag required" });
+            // route: the polyline the phone is drawing ([[x, y], ...]); the tracker favours it
+            const route = Array.isArray(body.route) && body.route.length <= 400 &&
+                body.route.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+                ? body.route.map(([x, y]) => [Math.round(x), Math.round(y)]) : null;
             if (body.room) navs.set(tag, { tag, room: String(body.room).slice(0, 40),
-                                           roomName: String(body.roomName ?? "").slice(0, 80), t: Date.now() });
+                                           roomName: String(body.roomName ?? "").slice(0, 80), route, t: Date.now() });
             else navs.delete(tag);
             return sendJson(res, 200, { ok: true });
         }
@@ -309,5 +333,6 @@ server.listen(PORT, "0.0.0.0", () => {
     console.log(`  scanners in layout: ${config.nodes.map((n) => n.id).join(", ") || "(none yet, they add themselves)"}`);
     console.log(`  layout file: ${NODES_FILE}${ADMIN_KEY ? "  (admin key required for setup)" : ""}`);
     console.log(`  serving website from: ${DIST_DIR ?? "(none - run npm run build)"}`);
+    console.log(`  hallway maps for floors: ${Object.keys(graphs).join(", ") || "(none)"}`);
     for (const ip of lanAddresses()) console.log(`  http://${ip}:${PORT}`);
 });

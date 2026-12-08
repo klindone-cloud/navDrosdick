@@ -27,6 +27,9 @@
 //                           both = default. One radio, so dedicated modes
 //                           broadcast/hear far more often.
 //   txpower <dBm>           beacon power, -24..21 on C3 (not saved; for test rigs)
+//   wifiscan                list the WiFi networks this board can see (@W lines)
+//   wifipower <dBm>         WiFi transmit power, 2..19.5 (default 15; small C3 boards
+//                           often can't join at full power)
 //   reset                   forget the above, back to defaults
 //
 // The same commands work over Bluetooth: connect to the node and write the text
@@ -52,6 +55,7 @@
 const char* DEFAULT_SSID = "navDrosdick";
 const char* DEFAULT_PASS = "drosdick";
 const char* DEFAULT_SERVER = "http://10.42.0.1/api/readings";
+const float DEFAULT_WIFI_DBM = 15; // see startWifi(); 19.5 (full) fails on our C3 boards
 
 const char* TAG_PREFIX = "NAVTAG";
 const uint32_t SCAN_MS = 1000;
@@ -62,6 +66,7 @@ String nodeId, wifiSsid, wifiPass, serverUrl, nodeMode;
 
 String pendingCmd;          // command written over BLE, run from loop()
 int beaconDbm = 9;
+float wifiPowerDbm = 15;    // loaded from settings in loadSettings()
 volatile bool restartAdvertising = false;
 volatile bool dropClient = false;
 BLEServer* bleServer = nullptr;
@@ -107,6 +112,7 @@ void loadSettings() {
     wifiPass = prefs.getString("pass", DEFAULT_PASS);
     serverUrl = prefs.getString("server", DEFAULT_SERVER);
     nodeMode = prefs.getString("mode", "both");
+    wifiPowerDbm = prefs.getFloat("wifipwr", DEFAULT_WIFI_DBM);
     prefs.end();
     if (nodeId.isEmpty()) nodeId = defaultId();
 }
@@ -118,9 +124,10 @@ void saveSetting(const char* key, const String& value) {
 }
 
 void printInfo() {
-    Serial.printf("@I {\"node\":\"%s\",\"wifi\":\"%s\",\"connected\":%s,\"ip\":\"%s\",\"server\":\"%s\",\"txpower\":%d,\"mode\":\"%s\"}\n",
-                  nodeId.c_str(), wifiSsid.c_str(), WiFi.status() == WL_CONNECTED ? "true" : "false",
-                  WiFi.localIP().toString().c_str(), serverUrl.c_str(), beaconDbm, nodeMode.c_str());
+    // wifiStatus: 0 idle, 1 network not found, 3 connected, 4 failed (password?), 6 disconnected, 255 off (resting between tries)
+    Serial.printf("@I {\"node\":\"%s\",\"wifi\":\"%s\",\"connected\":%s,\"wifiStatus\":%d,\"ip\":\"%s\",\"server\":\"%s\",\"txpower\":%d,\"wifipower\":%.1f,\"mode\":\"%s\"}\n",
+                  nodeId.c_str(), wifiSsid.c_str(), WiFi.status() == WL_CONNECTED ? "true" : "false", (int)WiFi.status(),
+                  WiFi.localIP().toString().c_str(), serverUrl.c_str(), beaconDbm, wifiPowerDbm, nodeMode.c_str());
 }
 
 // WiFi and BLE share one radio. If the network isn't around, searching for it
@@ -133,6 +140,9 @@ void startWifi() {
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(wifiSsid.c_str(), wifiPass.c_str()); // non-blocking; serial keeps working without it
+    // Small ESP32-C3 boards (tiny ceramic antenna) often hear the network but can't
+    // join it at full power; a lower WiFi power fixes that. Units: 0.25 dBm.
+    WiFi.setTxPower((wifi_power_t)(wifiPowerDbm * 4));
     wifiStarted = millis();
     wifiRestUntil = 0;
 }
@@ -216,6 +226,21 @@ void handleCommand(String line) {
         nodeMode = arg;
         saveSetting("mode", nodeMode);
         applyAdvertisingInterval();
+    } else if (cmd == "wifipower" && arg.length()) {
+        wifiPowerDbm = constrain(arg.toFloat(), 2.0f, 19.5f);
+        prefs.begin("nav", false);
+        prefs.putFloat("wifipwr", wifiPowerDbm);
+        prefs.end();
+        startWifi();
+    } else if (cmd == "wifiscan") {
+        // which networks can this board see? (pauses BLE for a few seconds)
+        if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+        int n = WiFi.scanNetworks();
+        for (int i = 0; i < n; i++) {
+            Serial.printf("@W {\"ssid\":\"%s\",\"rssi\":%d,\"channel\":%d}\n", WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.channel(i));
+        }
+        WiFi.scanDelete();
+        startWifi();
     } else if (cmd == "txpower" && arg.length()) {
         setBeaconPower(arg.toInt());
     } else if (cmd == "reset") {

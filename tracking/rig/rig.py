@@ -35,10 +35,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 # where each node would be mounted for the demo route (map px, floor 1)
 LAYOUT = {
-    "N2": ("Rig: entrance", 330, 745),
-    "N3": ("Rig: atrium", 530, 597),
-    "N4": ("Rig: elevators", 780, 597),
-    "V5": ("Rig: outside 105 (virtual)", 975, 597),
+    "N2": ("Rig: front entrance", 318, 835),
+    "N3": ("Rig: main hall east of atrium", 600, 597),
+    "N4": ("Rig: outside 105", 975, 597),
 }
 ROUTE_NODES = ["entrance", "vestibule", "w690", "w597", "atrium_s", "s640", "c597", "e900"]
 ROUTE_END = (975, 580)  # door of 105
@@ -168,7 +167,15 @@ async def main():
     ap.add_argument("--virtual", action="append", default=[], help="software-only nodes from LAYOUT, e.g. V5")
     ap.add_argument("--set", action="append", default=[], help="tracker model setting, e.g. posSmoothing=0.6")
     ap.add_argument("--out", help="write per-tick results as JSON here")
+    ap.add_argument("--no-nav", action="store_true", help="don't act like a phone following directions")
+    ap.add_argument("--layout", help='override node spots, e.g. "N2=325,800;N3=550,597;N4=960,597"')
     args = ap.parse_args()
+    if args.layout:
+        LAYOUT.clear()
+        for part in args.layout.split(";"):
+            node, xy = part.split("=")
+            x, y = (float(v) for v in xy.split(","))
+            LAYOUT[node] = (f"Rig: {node}", x, y)
     api = args.tracker.rstrip("/") + "/api"
 
     # boards on USB
@@ -243,6 +250,33 @@ async def main():
     walk.t0 = time.time()
     results = []
     done = asyncio.Event()
+    latest = {"est": None}
+
+    def remaining_route():
+        """what /maps would draw: from the dot (snapped onto the route) to the door"""
+        est = latest["est"]
+        if not est:
+            return [list(p) for p in pts]
+        best = (float("inf"), 1, pts[0])
+        for i in range(1, len(pts)):
+            (ax, ay), (bx, by) = pts[i - 1], pts[i]
+            dx, dy = bx - ax, by - ay
+            L2 = dx * dx + dy * dy or 1
+            t = max(0, min(1, ((est[0] - ax) * dx + (est[1] - ay) * dy) / L2))
+            q = (ax + t * dx, ay + t * dy)
+            d = math.dist(est, q)
+            if d < best[0]:
+                best = (d, i, q)
+        return [list(best[2])] + [list(p) for p in pts[best[1]:]]
+
+    async def navigate():
+        """like a phone on /maps with directions open: report the route every 3 s"""
+        while not done.is_set():
+            try:
+                await ahttp("POST", f"{api}/nav", {"tag": TAG, "room": "105", "roomName": "Rig walk", "route": remaining_route()})
+            except Exception as err:
+                print(f"  nav post failed ({err})")
+            await asyncio.sleep(3)
 
     async def drive(node):
         """keep one beacon's power matched to the person's distance"""
@@ -283,12 +317,21 @@ async def main():
                 print(f"  t={t:5.1f} truth=({truth[0]:.0f},{truth[1]:.0f}) tag={tag and (tag['x'], tag['y'], [(h['node'], h['rssi']) for h in tag['heardBy']])}")
             if tag and tag["x"] is not None:
                 est = (tag["x"], tag["y"])
+                latest["est"] = est
                 results.append({"t": t, "truth": truth, "est": est,
                                 "snapped": snap(edges, est, results[-1]["snapped"] if results else None)})
             await asyncio.sleep(0.5)
         done.set()
 
-    await asyncio.gather(score(), forward(), *[drive(n) for n in beacons])
+    # warm-up: put every beacon at its starting power and let the receiver settle,
+    # so the first readings the tracker gets aren't left over from calibration
+    drivers = [asyncio.create_task(drive(n)) for n in beacons]
+    await asyncio.sleep(3)
+    rx.take()
+    walk.t0 = time.time()
+    await asyncio.gather(score(), forward(), *drivers, *([] if args.no_nav else [navigate()]))
+    if not args.no_nav:
+        http("POST", f"{api}/nav", {"tag": TAG, "room": None})
 
     # report
     if not results:

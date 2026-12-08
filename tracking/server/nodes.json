@@ -5,5 +5,27 @@
     "pathLossExponent": 2.5,
     "pxPerMeter": 13
   },
-  "nodes": []
+  "nodes": [
+    {
+      "id": "N2",
+      "name": "Front entrance",
+      "floor": 1,
+      "x": 318,
+      "y": 835
+    },
+    {
+      "id": "N3",
+      "name": "Main hall, east of atrium",
+      "floor": 1,
+      "x": 600,
+      "y": 597
+    },
+    {
+      "id": "N4",
+      "name": "Outside 105",
+      "floor": 1,
+      "x": 975,
+      "y": 597
+    }
+  ]
 }
