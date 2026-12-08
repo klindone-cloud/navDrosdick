@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
+import Navbar from "../components/NavBar";
 
 import {
   GeoJSON,
@@ -16,6 +17,26 @@ import "leaflet/dist/leaflet.css";
 const DEFAULT_MAP_WIDTH = 1600;
 const DEFAULT_MAP_HEIGHT = 1000;
 
+const CATEGORY_COLORS = {
+  stairs: "#f59e0b",
+  elevators: "#64748b",
+  restrooms: "#8b5cf6",
+  laboratory: "#22c55e",
+  classroom: "#ef4444",
+  "graduate space": "#06b6d4",
+  "meeting room": "#ec4899",
+  "administrative offices": "#f97316",
+  "study space": "#14b8a6",
+};
+
+function getCategoryColor(category) {
+  const normalizedCategory = String(category ?? "")
+    .trim()
+    .toLowerCase();
+
+  return CATEGORY_COLORS[normalizedCategory] ?? "#3b82f6";
+}
+
 function MapUpdater({ bounds }) {
   const map = useMap();
 
@@ -28,10 +49,13 @@ function MapUpdater({ bounds }) {
 }
 
 function Maps() {
+  // State variables for building, floors, rooms, and selected floor
   const [building, setBuilding] = useState(null);
   const [floors, setFloors] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [selectedFloor, setSelectedFloor] = useState(null);
+  const [searchText, setSearchText] = useState("");
+  const [selectedCategories, setSelectedCategories] = useState([]);
 
   const [loadingBuilding, setLoadingBuilding] =
     useState(true);
@@ -42,7 +66,7 @@ function Maps() {
   const [error, setError] = useState(null);
 
   /*
-   * 1. Load Drosdick Hall and its floors.
+   *  Load Drosdick Hall and its floors.
    */
   useEffect(() => {
     async function loadBuilding() {
@@ -115,7 +139,7 @@ function Maps() {
   }, []);
 
   /*
-   * 2. Determine the selected floor record.
+   * Determine the selected floor record.
    *
    * This must appear before the room-loading effect.
    */
@@ -128,7 +152,32 @@ function Maps() {
   }, [floors, selectedFloor]);
 
   /*
-   * 3. Load rooms for the selected floor.
+  * find available categories from the rooms
+  */
+  const availableCategories = useMemo(() => {
+    return [
+      ...new Set(
+        rooms.map((room) => room.category?.trim()).filter(Boolean)
+      ),
+    ].sort();
+  }, [rooms]);
+
+  /*
+ * Select all categories when rooms for a floor load.
+ */
+  useEffect(() => {
+    setSelectedCategories(availableCategories);
+  }, [currentFloor?.id, availableCategories]);
+
+  /*
+   * Clear search only when the user changes floors.
+   */
+  useEffect(() => {
+    setSearchText("");
+  }, [currentFloor?.id]);
+
+  /*
+   * Load rooms for the selected floor.
    */
   useEffect(() => {
     const floorId = currentFloor?.id;
@@ -198,7 +247,7 @@ function Maps() {
   }, [currentFloor?.id]);
 
   /*
-   * 4. Set the dimensions for the current floor.
+   * Set the dimensions for the current floor.
    */
   const mapWidth =
     currentFloor?.map_width ?? DEFAULT_MAP_WIDTH;
@@ -215,7 +264,59 @@ function Maps() {
   );
 
   /*
-   * 5. Convert the Supabase room rows into GeoJSON.
+  * filtered rooms based on search text and selected categories
+  */
+  const filteredRooms = useMemo(() => {
+    const normalizedQuery = searchText
+      .trim()
+      .toLowerCase();
+
+    return rooms.filter((room) => {
+      const category = room.category?.trim();
+
+      /*
+       * Match the Directory page's searchable fields.
+       */
+      const searchableText = [
+        room.name,
+        room.room_number,
+        room.category,
+        room.description,
+        selectedFloor,
+        getFloorName(selectedFloor),
+      ]
+        .filter(
+          (value) =>
+            value !== null &&
+            value !== undefined &&
+            value !== ""
+        )
+        .join(" ")
+        .toLowerCase();
+
+      const searchMatches =
+        !normalizedQuery ||
+        searchableText.includes(normalizedQuery);
+
+      /*
+       * While searching, show matches even if every
+       * category was previously deselected.
+       */
+      const categoryMatches =
+        normalizedQuery !== "" ||
+        selectedCategories.includes(category);
+
+      return searchMatches && categoryMatches;
+    });
+  }, [
+    rooms,
+    searchText,
+    selectedCategories,
+    selectedFloor,
+  ]);
+
+  /*
+   * Convert the Supabase room rows into GeoJSON.
    */
   const visibleRooms = useMemo(() => {
     console.log(
@@ -223,7 +324,7 @@ function Maps() {
       rooms
     );
 
-    const features = rooms
+    const features = filteredRooms
       .map((room) => {
         if (!Array.isArray(room.coordinates)) {
           console.warn(
@@ -317,10 +418,24 @@ function Maps() {
       type: "FeatureCollection",
       features,
     };
-  }, [rooms, mapHeight, selectedFloor]);
+  }, [filteredRooms, mapHeight, selectedFloor]);
 
   /*
-   * 6. Bind a popup to every room polygon.
+  * Function to convert the numeric floor id to display text
+  */
+  function getFloorName(level) {
+    const floorNames = {
+      4: "Basement Floor",
+      0: "Ground Floor",
+      1: "First Floor",
+      2: "Second Floor",
+      3: "Third Floor",
+    };
+
+    return floorNames[Number(level)] ?? `Floor ${level}`;
+  }
+  /*
+   * Bind a popup to every room polygon.
    */
   function addRoomPopup(feature, layer) {
     const room = feature.properties ?? {};
@@ -342,22 +457,23 @@ function Maps() {
       document.createElement("div");
 
     floor.textContent =
-      `Floor: ${room.level ?? "Unknown"}`;
+      room.level !== null && room.level !== undefined
+        ? getFloorName(room.level)
+        : "Floor: Unknown";
 
     popupContent.appendChild(floor);
 
     const roomNumber = document.createElement("div");
 
-    roomNumber.textContent = `Room Number: ${room.room_number ?? "Unknown"}`;
-    
+    roomNumber.textContent = `Location ID: ${room.room_number ?? "Unknown"}`;
+
     popupContent.appendChild(roomNumber);
 
     const category =
       document.createElement("div");
 
     category.textContent =
-      `Category: ${
-        room.category ?? "Uncategorized"
+      `Category: ${room.category ?? "Uncategorized"
       }`;
 
     popupContent.appendChild(category);
@@ -387,38 +503,43 @@ function Maps() {
   }
 
   /*
-   * 7. Style rooms by category.
+   * Style rooms by category.
    */
   function getRoomStyle(feature) {
-    const category =
-      feature?.properties?.category
-        ?.trim()
-        .toLowerCase() ?? "";
-
-    let fillColor = "#3b82f6";
-
-    if (category === "stairs") {
-      fillColor = "#f59e0b";
-    } else if (category === "restroom") {
-      fillColor = "#8b5cf6";
-    } else if (category === "laboratory") {
-      fillColor = "#22c55e";
-    } else if (category === "classroom") {
-      fillColor = "#ef4444";
-    } else if (category === "study space") {
-      fillColor = "#06b6d4";
-    } else if (category === "meeting room") {
-      fillColor = "#ec4899";
-    }
+    const category = feature.properties.category;
 
     return {
       color: "#172554",
       weight: 2,
-      fillColor,
+      fillColor: getCategoryColor(category),
       fillOpacity: 0.3,
       interactive: true,
     };
   }
+
+  /*
+  * functions for search
+  */
+  function toggleCategory(category) {
+    setSelectedCategories((currentCategories) => {
+      if (currentCategories.includes(category)) {
+        return currentCategories.filter(
+          (currentCategory) => currentCategory !== category
+        );
+      }
+
+      return [...currentCategories, category];
+    });
+  }
+
+  function selectAllCategories() {
+    setSelectedCategories(availableCategories);
+  }
+
+  function deselectAllCategories() {
+    setSelectedCategories([]);
+  }
+
 
   /*
    * All hooks are above these conditional returns.
@@ -441,6 +562,7 @@ function Maps() {
 
   return (
     <main className="maps-page">
+      <Navbar />
       <header className="maps-header">
         <div>
           <h1>
@@ -476,6 +598,65 @@ function Maps() {
         </div>
       </header>
 
+      <section className="map-controls">
+        <div className="map-search">
+          <label htmlFor="room-search">
+            Search locations
+          </label>
+
+          <div className="search-input-wrapper">
+            <span
+              className="search-icon"
+              aria-hidden="true"
+            >
+              ⌕
+            </span>
+
+            <input
+              id="room-search"
+              type="search"
+              value={searchText}
+              placeholder="Search by name, room, or category"
+              onChange={(event) =>
+                setSearchText(event.target.value)
+              }
+            />
+
+            {searchText && (
+              <button
+                type="button"
+                className="clear-search"
+                onClick={() => setSearchText("")}
+                aria-label="Clear search"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {searchText && filteredRooms.length === 0 && (
+          <p className="map-search-message">
+            No matching locations were found on{" "}
+            {getFloorName(selectedFloor)}.
+          </p>
+        )}
+
+        {searchText && filteredRooms.length > 0 && (
+          <p className="map-search-message">
+            {filteredRooms.length}{" "}
+            {filteredRooms.length === 1
+              ? "location"
+              : "locations"}{" "}
+            found on {getFloorName(selectedFloor)}.
+          </p>
+        )}
+
+        <p className="filter-results">
+          Showing {filteredRooms.length} of {rooms.length} locations
+        </p>
+      </section>
+
       {error && (
         <p className="map-error">
           Could not load rooms: {error}
@@ -486,6 +667,62 @@ function Maps() {
         <p>Loading rooms...</p>
       )}
 
+      <aside className="map-legend">
+        <div className="legend-header">
+          <h2>Room Types</h2>
+
+          <span>
+            {filteredRooms.length} of {rooms.length} selected
+          </span>
+        </div>
+
+        <div className="legend-options">
+          {availableCategories.map((category) => {
+            const color = getCategoryColor(category);
+
+            return (
+              <label
+                key={category}
+                className="legend-option"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedCategories.includes(category)}
+                  onChange={() => toggleCategory(category)}
+                  style={{ accentColor: color }}
+                />
+
+                <span
+                  className="legend-color"
+                  style={{ backgroundColor: color }}
+                  aria-hidden="true"
+                />
+
+                <span className="legend-label">
+                  {category}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+
+        <div className="legend-buttons">
+          <button
+            type="button"
+            onClick={selectAllCategories}
+          >
+            Select all
+          </button>
+
+          <button
+            type="button"
+            onClick={deselectAllCategories}
+          >
+            Deselect all
+          </button>
+        </div>
+      </aside>
+
       <MapContainer
         crs={L.CRS.Simple}
         bounds={mapBounds}
@@ -495,6 +732,7 @@ function Maps() {
         maxBoundsViscosity={1}
         className="indoor-map"
       >
+
         <MapUpdater bounds={mapBounds} />
 
         <ImageOverlay
@@ -510,15 +748,17 @@ function Maps() {
           }
         />
 
-        <GeoJSON
-          key={`rooms-${currentFloor.id}-${rooms
-            .map((room) => room.id)
-            .join("-")}`}
-          data={visibleRooms}
-          style={getRoomStyle}
-          onEachFeature={addRoomPopup}
-          interactive={true}
-        />
+        {visibleRooms.features.length > 0 && (
+          <GeoJSON
+            key={`rooms-${currentFloor.id}-${filteredRooms
+              .map((room) => room.id)
+              .join("-")}`}
+            data={visibleRooms}
+            style={getRoomStyle}
+            onEachFeature={addRoomPopup}
+            interactive
+          />
+        )}
       </MapContainer>
     </main>
   );
