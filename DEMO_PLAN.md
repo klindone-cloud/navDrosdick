@@ -38,11 +38,14 @@ Not done or needs you:
 `http://10.42.0.1/demo` walks through everything on one page and ticks each step off by itself:
 the map shows where the Pi and the 3 numbered scanners go, each scanner shows online/offline and how well
 it hears the tag, there's a 2-button calibration, and **Start the demo** opens `/maps` with directions
-to 105 already running from your live position (the next turn shows on the map, no scrolling).
+to the east restrooms (182 or 181) already running from your live position (the next turn shows on the map, no scrolling).
 
-1. Plug the Pi in near scanner 2. If it's somewhere it knows the WiFi (the network it was set up on),
+1. Scanners: (1) entrance hall at the atrium's bottom-left corner, (2) main hall by the atrium, on the Pi,
+   (3) east corridor by restrooms 181/182. On `/demo`, hold the tag against each and tap "Tag's here" to
+   tell the map which board is where.
+2. Plug the Pi in under scanner 2. If it's somewhere it knows the WiFi (the network it was set up on),
    it joins that instead of making its own, and the scanners can't reach it.
-2. Phone: join `navDrosdick` / `drosdick`, open `10.42.0.1/demo`, and follow the steps.
+3. Phone: join `navDrosdick` / `drosdick`, open `10.42.0.1/demo`, and follow the steps.
 
 ## In Drosdick with the Pi (Tue/Wed)
 
