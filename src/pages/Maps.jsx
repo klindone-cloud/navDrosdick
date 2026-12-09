@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import Navbar from "../components/NavBar";
+import { useSearchParams } from "react-router-dom";
 
 import {
   GeoJSON,
@@ -56,6 +57,8 @@ function Maps() {
   const [selectedFloor, setSelectedFloor] = useState(null);
   const [searchText, setSearchText] = useState("");
   const [selectedCategories, setSelectedCategories] = useState([]);
+  const [searchParams] = useSearchParams();
+  const requestedRoomId = searchParams.get("room");
 
   const [loadingBuilding, setLoadingBuilding] =
     useState(true);
@@ -151,6 +154,66 @@ function Maps() {
     );
   }, [floors, selectedFloor]);
 
+  /*
+  * Load the requested room's floor when the room ID is available.
+  */
+  useEffect(() => {
+    if (!requestedRoomId || floors.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function selectRequestedRoomFloor() {
+      const { data, error: roomError } = await supabase
+        .from("rooms")
+        .select(`
+        id,
+        floor_id
+      `)
+        .eq("id", requestedRoomId)
+        .maybeSingle();
+
+      if (cancelled) {
+        return;
+      }
+
+      if (roomError) {
+        console.error(
+          "Unable to find requested room:",
+          roomError
+        );
+        return;
+      }
+
+      if (!data) {
+        console.warn(
+          `Room ${requestedRoomId} was not found`
+        );
+        return;
+      }
+
+      const targetFloor = floors.find(
+        (floor) =>
+          String(floor.id) === String(data.floor_id)
+      );
+
+      if (!targetFloor) {
+        console.warn(
+          `Floor ${data.floor_id} was not found`
+        );
+        return;
+      }
+
+      setSelectedFloor(targetFloor.level);
+    }
+
+    selectRequestedRoomFloor();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedRoomId, floors]);
   /*
   * find available categories from the rooms
   */
@@ -494,6 +557,34 @@ function Maps() {
       maxWidth: 300,
       closeButton: true,
     });
+
+    if (
+      requestedRoomId &&
+      String(room.id) === String(requestedRoomId)
+    ) {
+      function openRequestedRoom() {
+        /*
+         * Wait until Leaflet has completely added the
+         * polygon to the map.
+         */
+        window.setTimeout(() => {
+          const map = layer._map;
+
+          if (map && typeof layer.getBounds === "function") {
+            map.fitBounds(layer.getBounds(), {
+              padding: [60, 60],
+              maxZoom: 2,
+            });
+          }
+
+          layer.openPopup();
+        }, 100);
+
+        layer.off("add", openRequestedRoom);
+      }
+
+      layer.on("add", openRequestedRoom);
+    }
   }
 
   function handleCoordinateChange(coordinate) {
@@ -750,7 +841,7 @@ function Maps() {
 
         {visibleRooms.features.length > 0 && (
           <GeoJSON
-            key={`rooms-${currentFloor.id}-${filteredRooms
+            key={`rooms-${currentFloor.id}-${requestedRoomId ?? "none"}-${filteredRooms
               .map((room) => room.id)
               .join("-")}`}
             data={visibleRooms}
