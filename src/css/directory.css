@@ -268,3 +268,82 @@
   background: #2563eb;
   cursor: pointer;
 }
+
+@media (max-width: 900px) {
+  .location-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .directory-page {
+    padding: 16px;
+  }
+
+  .directory-header {
+    flex-direction: column;
+    gap: 16px;
+    margin: 20px 0 24px;
+  }
+
+  .directory-header h1 {
+    margin: 0 0 8px;
+    font-size: clamp(30px, 9vw, 40px);
+    line-height: 1.1;
+  }
+
+  .directory-description {
+    margin-top: 0;
+  }
+
+  .directory-map-link {
+    align-self: flex-start;
+  }
+
+  .directory-search {
+    margin-bottom: 24px;
+  }
+
+  .search-input-wrapper {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .search-input-wrapper input {
+    font-size: 16px;
+  }
+
+  .directory-results-heading {
+    align-items: baseline;
+  }
+
+  .location-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .location-card {
+    min-height: 0;
+    padding: 16px;
+  }
+
+  .location-card-heading {
+    gap: 10px;
+  }
+
+  .location-card h3 {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+  }
+
+  .location-card-footer {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .directory-status,
+  .directory-error,
+  .no-directory-results {
+    padding: 24px 16px;
+  }
+}
