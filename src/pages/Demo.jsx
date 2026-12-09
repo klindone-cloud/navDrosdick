@@ -22,12 +22,12 @@ const DEMO_ROOMS = ["182", "181"];
 const ROOM_KEY = "navDemoRoom";
 // where the 3 scanners are mounted in Drosdick (map px), in walking order
 const SPOTS = [
-    { name: "Entrance hall, atrium corner", hint: "where the entrance hallway meets the main hall, at the atrium's bottom-left corner", x: 390, y: 600 },
-    { name: "Main hall by the atrium", hint: "in the hallway beside the atrium, sitting on the Pi", x: 600, y: 597, pi: true },
-    { name: "By the restrooms (181/182)", hint: "in the east corridor right next to the restroom doors", x: 775, y: 410 },
-];
+    { name: "Bottom of the east hallway", hint: "where the east hallway starts, at the main hall", x: 780, y: 597 },
+    { name: "In front of the elevators", hint: "beside the Pi, facing elevators 1 and 2", x: 778, y: 535, pi: true },
+    { name: "Just past the restrooms", hint: "in the east hallway just north of restrooms 181/182", x: 775, y: 325 },
+]
 const SPOT_PX = 15;           // a scanner within this of a spot counts as mounted there
-const PI_OFFSET = [0, 22];    // where the Pi is drawn relative to its scanner (map px)
+const PI_OFFSET = [18, 0];    // where the Pi is drawn relative to its scanner (map px)
 const FAR_M = 5;
 const CALIBRATED_KEY = "navDemoCalibrated";
 
@@ -80,7 +80,7 @@ function Demo() {
     const floorRooms = useMemo(() => (data?.rooms ?? []).filter((r) => r.level === DEMO_LEVEL), [data]);
     const demoRooms = useMemo(() => (data ? DEMO_ROOMS.map((k) => findRoom(data.rooms, k)).filter(Boolean) : []), [data]);
     const room = demoRooms.find((r) => r.roomNumber === roomKey) ?? demoRooms[0] ?? null;
-    const preview = useMemo(() => (graph && room && graph.start ? route(graph, graph.start, room) : null), [graph, room]);
+    const preview = useMemo(() => (graph && room ? route(graph, SPOTS[0], room) : null), [graph, room]);
 
     // which scanner is mounted at each spot
     const at = (spot) => live.nodes.find((n) => n.placed && n.floor === DEMO_LEVEL && Math.hypot(n.x - spot.x, n.y - spot.y) <= SPOT_PX) ?? null;
@@ -185,7 +185,7 @@ function Demo() {
                             {spots.filter((sp) => sp.pi).map((sp) => (
                                 <CircleMarker key="pi" center={toLatLng(floor, sp.x + PI_OFFSET[0], sp.y + PI_OFFSET[1])} radius={8}
                                               pathOptions={{ color: "#fff", weight: 3, fillColor: "#7c3aed", fillOpacity: 1 }}>
-                                    <Tooltip permanent direction="bottom" offset={[0, 8]}>Pi</Tooltip>
+                                    <Tooltip permanent direction="right" offset={[8, 0]}>Pi</Tooltip>
                                 </CircleMarker>
                             ))}
                             {spots.map((sp, i) => (
@@ -205,7 +205,7 @@ function Demo() {
                 )}
 
                 <Step done={steps.wifi} n={1} title="Pi on, phone on its WiFi">
-                    <p>Plug the Pi in at the purple <b>Pi</b> spot (under scanner 2).
+                    <p>Plug the Pi in at the purple <b>Pi</b> spot (in front of the elevators, next to scanner 2).
                         About a minute later its network appears. On your phone join <b>navDrosdick</b>, password <b>drosdick</b>,
                         and open <b>10.42.0.1/demo</b>. If the phone says "No internet", that's expected: stay connected.</p>
                 </Step>
@@ -270,7 +270,7 @@ function Demo() {
                 </Step>
 
                 <Step done={steps.walk} n={5} title="Walk test">
-                    <p>Walk from the entrance toward the restrooms. The blue dot should follow you along the dashed line, a step or two behind.</p>
+                    <p>Start at scanner 1 (bottom of the east hallway) and walk up past the elevators toward the restrooms. The blue dot should follow you along the dashed line, a step or two behind.</p>
                     <p className="nv-sub">{placedTag ? `Right now: closest to ${nearest?.name || nearest?.id || "?"}.` : "No position yet."}</p>
                 </Step>
 
@@ -289,7 +289,7 @@ function Demo() {
                     </Link>
                 )}
                 <p className="nv-foot">
-                    Go back to the start of the route (the entrance, or scanner 1) first, then tap Start. · <Link to="/live">Live view</Link> · <Link to="/setup">Setup</Link>
+                    Stand at scanner 1 (bottom of the east hallway) first, then tap Start. · <Link to="/live">Live view</Link> · <Link to="/setup">Setup</Link>
                 </p>
             </main>
         </>
