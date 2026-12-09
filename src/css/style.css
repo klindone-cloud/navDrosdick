@@ -406,3 +406,106 @@ code {
 .carousel-dot.active {
   background: #1d4ed8;
 }
+
+.home-map-link {
+  margin-top: 18px;
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  color: var(--accent);
+  border-radius: 7px;
+  background: var(--accent-bg);
+  font-weight: 650;
+  text-decoration: none;
+  border: 1px solid var(--accent);
+}
+
+.home-map-link:hover {
+  background: #5376ea;
+}
+
+.home-quick-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 3vw, 28px);
+  width: min(760px, calc(100% - 32px));
+  margin: 24px auto 40px;
+  box-sizing: border-box;
+}
+
+.home-quick-link {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.home-quick-link-button {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px clamp(8px, 2vw, 20px);
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+   margin-top: 18px;
+  flex: 0 0 auto;
+  color: var(--accent);
+  border-radius: 7px;
+  background: var(--accent-bg);
+  font-weight: 650;
+  font-family: var(--sans);
+  font-size: clamp(0.85rem, 2.5vw, 1rem);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color 0.2s, transform 0.2s;
+}
+
+.home-quick-link-button:hover {
+  background: #5376ea;
+  transform: translateY(-2px);
+}
+
+.home-quick-link-button:focus-visible {
+  outline: 3px solid #f4c542;
+  outline-offset: 3px;
+}
+
+.home-quick-link p {
+  max-width: 28ch;
+  font-family: var(--sans);
+  font-size: clamp(0.75rem, 2.2vw, 0.95rem);
+  line-height: 1.4;
+}
+
+@media (max-width: 480px) {
+  .home-quick-links {
+    width: calc(100% - 20px);
+    gap: 10px;
+    margin-top: 16px;
+    margin-bottom: 28px;
+  }
+
+  .home-quick-link-button {
+    min-height: 64px;
+    padding: 10px 6px;
+  }
+}
+
+.indoor-map {
+  width: 100%;
+  height: min(70vh, 700px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #e5e7eb;
+}
+
+@media (max-width: 720px) {
+  .maps-page {
+    padding: 16px;
+  }
+}

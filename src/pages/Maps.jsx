@@ -17,6 +17,7 @@ import "leaflet/dist/leaflet.css";
 
 const DEFAULT_MAP_WIDTH = 1600;
 const DEFAULT_MAP_HEIGHT = 1000;
+const FLOOR_DISPLAY_ORDER = [4, 0, 1, 2, 3];
 
 const CATEGORY_COLORS = {
   stairs: "#f59e0b",
@@ -53,6 +54,19 @@ function Maps() {
   // State variables for building, floors, rooms, and selected floor
   const [building, setBuilding] = useState(null);
   const [floors, setFloors] = useState([]);
+  const orderedFloors = useMemo(
+    () =>
+      [...floors].sort((first, second) => {
+        const firstOrder = FLOOR_DISPLAY_ORDER.indexOf(first.level);
+        const secondOrder = FLOOR_DISPLAY_ORDER.indexOf(second.level);
+
+        return (
+          (firstOrder === -1 ? FLOOR_DISPLAY_ORDER.length : firstOrder) -
+          (secondOrder === -1 ? FLOOR_DISPLAY_ORDER.length : secondOrder)
+        );
+      }),
+    [floors]
+  );
   const [rooms, setRooms] = useState([]);
   const [selectedFloor, setSelectedFloor] = useState(null);
   const [searchText, setSearchText] = useState("");
@@ -670,7 +684,7 @@ function Maps() {
           className="floor-selector"
           aria-label="Choose a floor"
         >
-          {floors.map((floor) => (
+          {orderedFloors.map((floor) => (
             <button
               key={floor.id}
               type="button"
