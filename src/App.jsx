@@ -9,6 +9,9 @@ import Live from "./pages/Live";
 import Setup from "./pages/Setup";
 import Demo from "./pages/Demo";
 import BleTest from "./pages/BleTest";
+import Go from "./pages/Go";
+import Test from "./pages/Test";
+import Qr from "./pages/Qr";
 
 import "./css/style.css";
 
@@ -25,6 +28,9 @@ function App() {
                 <Route path="/setup" element={<Setup />} />
                 <Route path="/demo" element={<Demo />} />
                 <Route path="/bletest" element={<BleTest />} />
+                <Route path="/go" element={<Go />} />
+                <Route path="/test" element={<Test />} />
+                <Route path="/qr" element={<Qr />} />
             </Routes>
         </BrowserRouter>
     );

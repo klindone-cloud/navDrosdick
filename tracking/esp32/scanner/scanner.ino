@@ -22,10 +22,16 @@
 //   id N1                   rename this node
 //   wifi <ssid> <password>  join a different network
 //   server <url>            e.g. http://10.42.0.1/api/readings
-//   mode beacon|scan|both   beacon = only broadcast NAVNODE (phone does the
+//   mode beacon|scan|both|wifi
+//                           beacon = only broadcast NAVNODE (phone does the
 //                           measuring); scan = only listen for tags/nodes;
 //                           both = default. One radio, so dedicated modes
 //                           broadcast/hear far more often.
+//                           wifi = no Bluetooth at all: listen to the Wi-Fi
+//                           packets phones on the Pi's network send (sniffer
+//                           mode, while staying connected) and report each
+//                           phone's MAC + RSSI 3x a second. Tracks the iPhone
+//                           itself, no tag needed. Switching to/from wifi reboots.
 //   txpower <dBm>           beacon power, -24..21 on C3 (not saved; for test rigs)
 //   wifiscan                list the WiFi networks this board can see (@W lines)
 //   wifipower <dBm>         WiFi transmit power, 2..19.5 (default 15; small C3 boards
@@ -47,6 +53,7 @@
 #include <BLEAdvertising.h>
 #include <BLEServer.h>
 #include <esp_bt.h>
+#include <esp_wifi.h>
 
 #define CMD_SERVICE_UUID "6e400101-d705-4a1b-9c1e-0d705d0c0001"
 #define CMD_UUID         "6e400102-d705-4a1b-9c1e-0d705d0c0001"
@@ -97,6 +104,84 @@ class Callbacks : public BLEAdvertisedDeviceCallbacks {
 
 BLEScan* scan;
 
+// ---- Wi-Fi sniffer (mode wifi) ----
+// Every station on the Pi's network that sends a frame to the AP (data, null
+// data while the phone dozes, management) is averaged here per MAC. The radio
+// is already on the AP's channel because we're connected to it.
+const uint32_t WIFI_REPORT_MS = 300;
+const int MAX_MACS = 16;
+struct MacSeen { uint8_t mac[6]; int32_t sum; int16_t best; uint16_t count; };
+MacSeen macs[MAX_MACS];
+volatile int macCount = 0;
+portMUX_TYPE macMux = portMUX_INITIALIZER_UNLOCKED;
+uint8_t apBssid[6], ownMac[6];
+bool sniffing = false;
+bool wifiMode() { return nodeMode == "wifi"; }
+
+void sniffCallback(void* buf, wifi_promiscuous_pkt_type_t type) {
+    if (type != WIFI_PKT_DATA && type != WIFI_PKT_MGMT) return;
+    const wifi_promiscuous_pkt_t* pkt = (const wifi_promiscuous_pkt_t*)buf;
+    if (pkt->rx_ctrl.sig_len < 24) return;
+    const uint8_t* h = pkt->payload;
+    if (h[1] & 0x02) return;                       // FromDS: sent by the AP, not a phone
+    const uint8_t *a1 = h + 4, *a2 = h + 10, *a3 = h + 16;
+    if (memcmp(a1, apBssid, 6) != 0 && memcmp(a3, apBssid, 6) != 0) return; // not our network
+    if (memcmp(a2, apBssid, 6) == 0 || memcmp(a2, ownMac, 6) == 0) return;
+    if (a2[0] & 0x01) return;                      // group address can't be a sender
+    int rssi = pkt->rx_ctrl.rssi;
+    portENTER_CRITICAL(&macMux); // runs in the Wi-Fi task, not an ISR
+    int i = 0;
+    for (; i < macCount; i++) if (memcmp(macs[i].mac, a2, 6) == 0) break;
+    if (i == macCount && macCount < MAX_MACS) {
+        memcpy(macs[i].mac, a2, 6);
+        macs[i].sum = 0; macs[i].best = -127; macs[i].count = 0;
+        macCount++;
+    }
+    if (i < macCount) {
+        macs[i].sum += rssi;
+        macs[i].count++;
+        if (rssi > macs[i].best) macs[i].best = rssi;
+    }
+    portEXIT_CRITICAL(&macMux);
+}
+
+void stopSniffer() {
+    if (!sniffing) return;
+    esp_wifi_set_promiscuous(false);
+    sniffing = false;
+}
+
+void manageSniffer() {
+    if (!wifiMode()) return;
+    bool up = WiFi.status() == WL_CONNECTED;
+    if (up && !sniffing) {
+        memcpy(apBssid, WiFi.BSSID(), 6);
+        WiFi.macAddress(ownMac);
+        WiFi.setSleep(false); // modem sleep would miss most frames
+        wifi_promiscuous_filter_t filt = { .filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA };
+        esp_wifi_set_promiscuous_filter(&filt);
+        esp_wifi_set_promiscuous_rx_cb(&sniffCallback);
+        esp_wifi_set_promiscuous(true);
+        sniffing = true;
+        Serial.printf("@I {\"node\":\"%s\",\"sniffing\":true,\"channel\":%d}\n", nodeId.c_str(), WiFi.channel());
+    } else if (!up && sniffing) {
+        stopSniffer();
+    }
+}
+
+// reused HTTP connection: a new TCP handshake per report costs ~50 ms
+HTTPClient reportHttp;
+void postReport(const String& body) {
+    if (WiFi.status() != WL_CONNECTED) return;
+    reportHttp.setReuse(true);
+    reportHttp.setTimeout(800);
+    reportHttp.begin(serverUrl);
+    reportHttp.addHeader("Content-Type", "application/json");
+    int code = reportHttp.POST(body);
+    if (code != 200) Serial.printf("@E POST %s -> %d\n", serverUrl.c_str(), code);
+    reportHttp.end();
+}
+
 String defaultId() {
     uint8_t mac[6];
     WiFi.macAddress(mac);
@@ -136,6 +221,7 @@ const uint32_t WIFI_TRY_MS = 15000, WIFI_REST_MS = 60000;
 uint32_t wifiStarted = 0, wifiRestUntil = 0;
 
 void startWifi() {
+    stopSniffer();
     WiFi.disconnect(true);
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
@@ -143,6 +229,7 @@ void startWifi() {
     // Small ESP32-C3 boards (tiny ceramic antenna) often hear the network but can't
     // join it at full power; a lower WiFi power fixes that. Units: 0.25 dBm.
     WiFi.setTxPower((wifi_power_t)(wifiPowerDbm * 4));
+    if (wifiMode()) WiFi.setSleep(false);
     wifiStarted = millis();
     wifiRestUntil = 0;
 }
@@ -150,6 +237,11 @@ void startWifi() {
 void manageWifi() {
     uint32_t now = millis();
     if (WiFi.status() == WL_CONNECTED) return;
+    if (wifiMode()) {
+        // Wi-Fi is the only job in this mode: keep trying, no resting
+        if (now - wifiStarted > WIFI_TRY_MS) startWifi();
+        return;
+    }
     if (wifiRestUntil) {
         if ((int32_t)(now - wifiRestUntil) >= 0) startWifi();
     } else if (now - wifiStarted > WIFI_TRY_MS) {
@@ -161,6 +253,7 @@ void manageWifi() {
 
 // ESP32-C3/S3 power levels run -24..+21 dBm in 3 dB steps; classic ESP32 -12..+9
 void setBeaconPower(int dbm) {
+    if (nodeMode == "wifi") return; // Bluetooth is off in wifi mode
 #if CONFIG_IDF_TARGET_ESP32
     const int lo = -12, hi = 9;
 #else
@@ -222,9 +315,15 @@ void handleCommand(String line) {
     } else if (cmd == "server" && arg.length()) {
         serverUrl = arg;
         saveSetting("server", serverUrl);
-    } else if (cmd == "mode" && (arg == "beacon" || arg == "scan" || arg == "both")) {
+    } else if (cmd == "mode" && (arg == "beacon" || arg == "scan" || arg == "both" || arg == "wifi")) {
+        bool reboot = (arg == "wifi") != wifiMode();
         nodeMode = arg;
         saveSetting("mode", nodeMode);
+        if (reboot) {
+            printInfo();
+            delay(100);
+            ESP.restart(); // Bluetooth is set up (or not) at boot
+        }
         applyAdvertisingInterval();
     } else if (cmd == "wifipower" && arg.length()) {
         wifiPowerDbm = constrain(arg.toFloat(), 2.0f, 19.5f);
@@ -275,8 +374,12 @@ void setup() {
 
     WiFi.mode(WIFI_STA); // needed before reading the MAC
     loadSettings();
-    Serial.printf("\nnavDrosdick scanner %s\n", nodeId.c_str());
+    Serial.printf("\nnavDrosdick scanner %s (mode %s)\n", nodeId.c_str(), nodeMode.c_str());
     startWifi();
+    if (wifiMode()) {
+        printInfo();
+        return; // no Bluetooth: the whole radio listens to Wi-Fi
+    }
 
     String beaconName = "NAVNODE-" + nodeId;
     BLEDevice::init(beaconName.c_str());
@@ -307,9 +410,45 @@ void setup() {
     printInfo();
 }
 
+void wifiLoop() {
+    manageSniffer();
+    delay(WIFI_REPORT_MS);
+
+    MacSeen copy[MAX_MACS];
+    int n;
+    portENTER_CRITICAL(&macMux);
+    n = macCount;
+    memcpy(copy, macs, sizeof(MacSeen) * n);
+    macCount = 0;
+    portEXIT_CRITICAL(&macMux);
+
+    String body = String("{\"node\":\"") + nodeId + "\",\"readings\":[";
+    for (int i = 0; i < n; i++) {
+        int avg = copy[i].sum / (int)copy[i].count;
+        int rssi = (avg + copy[i].best) / 2; // same as BLE: average nudged toward the best
+        char tag[20];
+        snprintf(tag, sizeof tag, "MAC:%02x%02x%02x%02x%02x%02x", copy[i].mac[0], copy[i].mac[1], copy[i].mac[2],
+                 copy[i].mac[3], copy[i].mac[4], copy[i].mac[5]);
+        if (i) body += ",";
+        body += String("{\"tag\":\"") + tag + "\",\"rssi\":" + rssi + ",\"n\":" + copy[i].count + "}";
+    }
+    body += "]}";
+    Serial.println("@R " + body);
+    postReport(body);
+}
+
 void loop() {
     readSerial();
     manageWifi();
+    if (wifiMode()) {
+        if (pendingCmd.length()) {
+            String c = pendingCmd;
+            pendingCmd = "";
+            handleCommand(c);
+        }
+        wifiLoop();
+        return;
+    }
     if (pendingCmd.length()) {
         String c = pendingCmd;
         pendingCmd = "";

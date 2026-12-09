@@ -6,11 +6,12 @@ import { Polyline, CircleMarker, Tooltip, useMap } from "react-leaflet";
 import NavBar from "../components/NavBar";
 import FloorMap, { GraphOverlay, toLatLng } from "../components/FloorMap";
 import LiveTrackingLayer from "../components/LiveTrackingLayer";
+import LightStrip from "../components/LightStrip";
 import { findRoom, roomAt, roomColor, searchRooms } from "../data/building";
-import { directions, route, snapToGraph } from "../data/routing";
+import { directions, doorFor, route, snapToGraph } from "../data/routing";
 import { useBuilding, useRouteGraph } from "../data/useBuilding";
 import useLiveTracking from "../live/useLiveTracking";
-import { api, getMyTag, setMyTag } from "../live/tracker";
+import { api, getMyTag, identifyPhone, setMyTag } from "../live/tracker";
 import { lightIdFor, lightsSupported } from "../live/lights";
 import { connectNode, disconnectNode, sendCommand } from "../bluetooth";
 
@@ -19,6 +20,79 @@ import "../css/nav.css";
 
 const ARRIVED_M = 3;          // within this many metres of the door = arrived
 const SNAP_MAX_M = 6;         // snap the live dot onto the hallway if it's this close
+export const RESTROOM = "182";  // the demo destination: first-floor restroom by the elevators
+const PULSE_MS = 2600;        // one trip of the light pulse along the route
+
+// Zone tracking moves "you" from one zone's spot to the next (~14 m). Walk
+// the dot there along the hallway instead of sliding it through the walls.
+function useHallwayGlide(graph, target) {
+    const shown = useRef(null);
+    const [, setFrame] = useState(0);
+    const key = target ? `${Math.round(target.x)},${Math.round(target.y)}` : "";
+    useEffect(() => {
+        if (!target) { shown.current = null; return; }
+        const from = shown.current;
+        if (!from || !graph) { shown.current = { x: target.x, y: target.y }; setFrame((n) => n + 1); return; }
+        const r = route(graph, from, { name: "", roomNumber: "", center: [target.x, target.y] });
+        const pts = r?.points?.length ? r.points : [[from.x, from.y], [target.x, target.y]];
+        const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+        const total = lens.reduce((a, b) => a + b, 0);
+        if (!total) { shown.current = { x: target.x, y: target.y }; return; }
+        const dur = Math.min(2000, Math.max(500, total * 4)); // ~4 ms per map px
+        const t0 = performance.now();
+        let raf;
+        const step = () => {
+            const f = Math.min(1, (performance.now() - t0) / dur);
+            let s = (f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f)) * total;
+            let i = 0;
+            while (i < lens.length - 1 && s > lens[i]) { s -= lens[i]; i++; }
+            const g = lens[i] ? Math.min(1, s / lens[i]) : 1;
+            shown.current = { x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * g, y: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * g };
+            setFrame((n) => n + 1);
+            if (f < 1) raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(raf);
+    }, [key, graph]); // eslint-disable-line react-hooks/exhaustive-deps
+    return shown.current;
+}
+
+// A bright dot that runs along the route from you to the door, over and over,
+// so the direction to walk is obvious at a glance.
+function RoutePulse({ floor, points }) {
+    const [t, setT] = useState(0);
+    useEffect(() => {
+        let raf, last = 0;
+        const loop = (now) => {
+            if (now - last > 33) { last = now; setT(now); }
+            raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+        return () => cancelAnimationFrame(raf);
+    }, []);
+    const lens = [];
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+        const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+        lens.push(d);
+        total += d;
+    }
+    if (!total) return null;
+    let s = ((t % PULSE_MS) / PULSE_MS) * total;
+    let p = points[0];
+    for (let i = 0; i < lens.length; i++) {
+        if (s <= lens[i]) {
+            const f = lens[i] ? s / lens[i] : 0;
+            p = [points[i][0] + (points[i + 1][0] - points[i][0]) * f, points[i][1] + (points[i + 1][1] - points[i][1]) * f];
+            break;
+        }
+        s -= lens[i];
+    }
+    return (
+        <CircleMarker center={toLatLng(floor, p[0], p[1])} radius={6} interactive={false}
+                      pathOptions={{ color: "#bfdbfe", weight: 3, fillColor: "#ffffff", fillOpacity: 1 }} />
+    );
+}
 
 // Fits the route when directions start, then keeps "you" on screen.
 function NavCamera({ floor, points, me, active }) {
@@ -61,6 +135,11 @@ function Maps() {
     const [myTag, setMyTagState] = useState(getMyTag);
     const [lights, setLights] = useState({ connected: false, status: "" });
     const [showLegend, setShowLegend] = useState(false);
+
+    // on the Pi's Wi-Fi this phone is tracked by its own packets: learn its tag
+    useEffect(() => {
+        identifyPhone().then((tag) => { if (tag) setMyTagState(tag); });
+    }, []);
 
     const rooms = data?.rooms ?? [];
     const floors = data?.floors ?? [];
@@ -108,6 +187,7 @@ function Maps() {
     }, [me?.x, me?.y, me?.floor, graph, pxPerMeter]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const usingLive = Boolean(meSnapped);
+    const meShown = useHallwayGlide(graph, meSnapped);
     const start = meSnapped ?? graph?.start ?? null;
 
     const nav = useMemo(() => {
@@ -118,7 +198,17 @@ function Maps() {
         return { ...r, meters, steps: directions(r.points, pxPerMeter, selectedRoom.name) };
     }, [navigating, selectedRoom, graph, start?.x, start?.y, pxPerMeter]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const arrived = Boolean(nav && usingLive && nav.meters <= ARRIVED_M);
+    // zone tracking: arriving = reaching the zone whose scanner is closest to the door
+    const destZone = useMemo(() => {
+        if (!selectedRoom || !graph) return null;
+        const door = doorFor(graph, selectedRoom);
+        const placed = live.nodes.filter((n) => n.placed && n.floor === selectedRoom.level);
+        placed.sort((a, b) => Math.hypot(a.x - door.x, a.y - door.y) - Math.hypot(b.x - door.x, b.y - door.y));
+        return placed[0]?.id ?? null;
+    }, [selectedRoom?.id, graph, live.nodes.map((n) => n.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+    const inDestZone = live.tracking === "zones" && me?.zone && me.zone === destZone;
+    const arrived = Boolean(nav && usingLive && (nav.meters <= ARRIVED_M || inDestZone));
+    const restroom = useMemo(() => findRoom(rooms, RESTROOM), [rooms]);
 
     // tell the tracker what we're doing: /live shows the route, and the tracker
     // favours positions along the route we're showing (keeps the dot from
@@ -129,7 +219,7 @@ function Maps() {
     useEffect(() => {
         if (!navigating || !meTagId || live.status !== "live") return;
         const send = () => api("nav", { method: "POST", body: { tag: meTagId, room: selectedRoom?.id, roomName: selectedRoom?.name,
-                                                                 route: routeRef.current } }).catch(() => {});
+                                                                 roomNumber: selectedRoom?.roomNumber, route: routeRef.current } }).catch(() => {});
         send();
         const timer = setInterval(send, 3000);
         return () => {
@@ -233,6 +323,7 @@ function Maps() {
                                               pathOptions={{ color: "#ffffff", weight: 10, opacity: 0.9 }} interactive={false} />
                                     <Polyline positions={nav.points.map(([x, y]) => toLatLng(floor, x, y))}
                                               pathOptions={{ color: "#2563eb", weight: 6, className: "nv-route" }} interactive={false} />
+                                    {!arrived && <RoutePulse floor={floor} points={nav.points} />}
                                     {!usingLive && (
                                         <CircleMarker center={toLatLng(floor, start.x, start.y)} radius={9}
                                                       pathOptions={{ color: "#fff", weight: 3, fillColor: "#16a34a", fillOpacity: 1 }}>
@@ -242,7 +333,8 @@ function Maps() {
                                 </>
                             )}
                             <LiveTrackingLayer live={live} floor={floor} showNodes={debug || !navigating}
-                                               meTag={meTagId} positions={meSnapped && me ? { [me.id]: meSnapped } : undefined} />
+                                               glideMs={1}
+                                               meTag={meTagId} positions={meShown && me ? { [me.id]: meShown } : undefined} />
                             <NavCamera floor={floor} points={nav?.points} me={meSnapped} active={Boolean(nav)} />
                             <FocusRoom floor={floor} room={navigating ? null : selectedRoom} />
                         </FloorMap>
@@ -253,7 +345,7 @@ function Maps() {
                                     : <><b>{nextStep && nextStep.meters > 0 ? `In ${nextStep.meters} m, ` : ""}{nextStep?.text}</b>
                                         <small>{Math.max(1, Math.round(nav.meters))} m to go</small></>
                                 : live.status === "live"
-                                ? me ? `Live: you're ${meRoom ? `in ${meRoom.name}` : "in the hallway"}`
+                                ? me ? `Live: you're ${me.zoneName ? `in ${me.zoneName}` : meRoom ? `in ${meRoom.name}` : "in the hallway"}`
                                     : `Live tracking on · ${placedTags.length} tag${placedTags.length === 1 ? "" : "s"}`
                                 : "Live tracking offline"}
                         </div>
@@ -287,6 +379,11 @@ function Maps() {
                             </section>
                         ) : (
                             <section className="nv-card nv-hint">
+                                {restroom && (
+                                    <button type="button" className="nv-quick" onClick={() => { selectRoom(restroom); setNavigating(true); }}>
+                                        Take me to the restroom
+                                    </button>
+                                )}
                                 <h2>Where to?</h2>
                                 <p className="nv-sub">Search above or tap a room on the map.</p>
                             </section>
@@ -310,8 +407,9 @@ function Maps() {
                                         </ol>
                                     </>
                                 )}
+                                <LightStrip lights={live.lights} compact />
                                 <p className="nv-sub">
-                                    From: {usingLive ? "your live position" : `${graph.start?.label ?? "the entrance"}${live.status === "live" ? " (no live position for you yet)" : ""}`}
+                                    From: {usingLive ? `your live position${me?.zoneName ? ` (${me.zoneName})` : ""}` : `${graph.start?.label ?? "the entrance"}${live.status === "live" ? " (no live position for you yet)" : ""}`}
                                 </p>
                                 {placedTags.length > 1 && (
                                     <label className="nv-field">

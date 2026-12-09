@@ -12,7 +12,7 @@ const GLIDE_MS = 450; // positions arrive every 500 ms; glide between them inste
 
 // Eases each tag's drawn position toward its latest position, so walking looks
 // like smooth movement on the map rather than a hop every half second.
-function useGlide(targets) {
+function useGlide(targets, glideMs = GLIDE_MS) {
     const shown = useRef({});  // id -> {x, y}
     const anim = useRef({});   // id -> {fromX, fromY, toX, toY, t0}
     const [, setFrame] = useState(0);
@@ -35,7 +35,7 @@ function useGlide(targets) {
             const t = performance.now();
             let moving = false;
             for (const [id, a] of Object.entries(anim.current)) {
-                const f = Math.min(1, (t - a.t0) / GLIDE_MS);
+                const f = Math.min(1, (t - a.t0) / glideMs);
                 const e = f * (2 - f); // ease-out
                 shown.current[id] = { x: a.fromX + (a.toX - a.fromX) * e, y: a.fromY + (a.toY - a.fromY) * e };
                 if (f < 1) moving = true;
@@ -52,14 +52,14 @@ function useGlide(targets) {
     return shown.current;
 }
 
-function LiveTrackingLayer({ live, floor, showNodes = true, rings, positions, meTag, labels = true }) {
+function LiveTrackingLayer({ live, floor, showNodes = true, rings, positions, meTag, labels = true, glideMs }) {
     const pxPerMeter = live.model?.pxPerMeter ?? 13;
     const ringTag = rings ? live.tags.find((t) => t.id === rings) : null;
     const visible = live.tags.filter((t) => t.floor === floor.level && t.x !== null);
     const glided = useGlide(Object.fromEntries(visible.map((t) => {
         const p = positions?.[t.id] ?? t;
         return [t.id, { x: p.x, y: p.y }];
-    })));
+    })), glideMs);
 
     return (
         <>
