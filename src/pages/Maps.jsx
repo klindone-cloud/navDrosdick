@@ -673,6 +673,7 @@ function Maps() {
           <h1>
             {building?.name ?? "Building"} Map
           </h1>
+          <br />
 
           <p>
             {building?.description ??
