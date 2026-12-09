@@ -13,7 +13,6 @@ function NavBar() {
                 <ul className="nav-menu">
                     <li className="nav-item"><Link to="/">Home</Link></li>
                     <li className="nav-item"><Link to="/directory">Directory</Link></li>
-                    <li className="nav-item"><Link to="/guide">Guide</Link></li>
                     <li className="nav-item"><Link to="/maps">Maps</Link></li>
                     <li className="nav-item"><Link to="/demo">Demo</Link></li>
                     <li className="nav-item"><Link to="/lights">Light Test</Link></li>
