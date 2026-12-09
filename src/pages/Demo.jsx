@@ -170,7 +170,7 @@ function Demo() {
                 </header>
 
                 {ready && room && (
-                    <Link className="nv-btn primary nv-go" to={`/maps?room=${encodeURIComponent(room.id)}&go=1`}>
+                    <Link className="nv-btn primary nv-go" to={`/demo?go&to=${encodeURIComponent(room.roomNumber)}`}>
                         Everything's ready: start the demo →
                     </Link>
                 )}
@@ -284,7 +284,7 @@ function Demo() {
                     </div>
                 )}
                 {room && (
-                    <Link className={`nv-btn ${ready ? "primary" : ""} nv-go`} to={`/maps?room=${encodeURIComponent(room.id)}&go=1`}>
+                    <Link className={`nv-btn ${ready ? "primary" : ""} nv-go`} to={`/demo?go&to=${encodeURIComponent(room.roomNumber)}`}>
                         Start the demo: directions to {room.name} →
                     </Link>
                 )}

@@ -1,462 +1,858 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
-import { Polyline, CircleMarker, Tooltip, useMap } from "react-leaflet";
+import Navbar from "../components/NavBar";
+import { useSearchParams } from "react-router-dom";
 
-import NavBar from "../components/NavBar";
-import FloorMap, { GraphOverlay, toLatLng } from "../components/FloorMap";
-import LiveTrackingLayer from "../components/LiveTrackingLayer";
-import LightStrip from "../components/LightStrip";
-import { findRoom, roomAt, roomColor, searchRooms } from "../data/building";
-import { directions, doorFor, route, snapToGraph } from "../data/routing";
-import { useBuilding, useRouteGraph } from "../data/useBuilding";
-import useLiveTracking from "../live/useLiveTracking";
-import { api, getMyTag, identifyPhone, setMyTag } from "../live/tracker";
-import { lightIdFor, lightsSupported } from "../live/lights";
-import { connectNode, disconnectNode, sendCommand } from "../bluetooth";
+import {
+  GeoJSON,
+  ImageOverlay,
+  MapContainer,
+  useMap,
+} from "react-leaflet";
 
-import "../css/maps.css";
-import "../css/nav.css";
+import CoordinatePicker from "../components/CoordinatePicker";
+import { supabase } from "../lib/supabaseClient";
 
-const ARRIVED_M = 3;          // within this many metres of the door = arrived
-const SNAP_MAX_M = 6;         // snap the live dot onto the hallway if it's this close
-export const RESTROOM = "182";  // the demo destination: first-floor restroom by the elevators
-const PULSE_MS = 2600;        // one trip of the light pulse along the route
+import "leaflet/dist/leaflet.css";
 
-// Zone tracking moves "you" from one zone's spot to the next (~14 m). Walk
-// the dot there along the hallway instead of sliding it through the walls.
-function useHallwayGlide(graph, target) {
-    const shown = useRef(null);
-    const [, setFrame] = useState(0);
-    const key = target ? `${Math.round(target.x)},${Math.round(target.y)}` : "";
-    useEffect(() => {
-        if (!target) { shown.current = null; return; }
-        const from = shown.current;
-        if (!from || !graph) { shown.current = { x: target.x, y: target.y }; setFrame((n) => n + 1); return; }
-        const r = route(graph, from, { name: "", roomNumber: "", center: [target.x, target.y] });
-        const pts = r?.points?.length ? r.points : [[from.x, from.y], [target.x, target.y]];
-        const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-        const total = lens.reduce((a, b) => a + b, 0);
-        if (!total) { shown.current = { x: target.x, y: target.y }; return; }
-        const dur = Math.min(2000, Math.max(500, total * 4)); // ~4 ms per map px
-        const t0 = performance.now();
-        let raf;
-        const step = () => {
-            const f = Math.min(1, (performance.now() - t0) / dur);
-            let s = (f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f)) * total;
-            let i = 0;
-            while (i < lens.length - 1 && s > lens[i]) { s -= lens[i]; i++; }
-            const g = lens[i] ? Math.min(1, s / lens[i]) : 1;
-            shown.current = { x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * g, y: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * g };
-            setFrame((n) => n + 1);
-            if (f < 1) raf = requestAnimationFrame(step);
-        };
-        raf = requestAnimationFrame(step);
-        return () => cancelAnimationFrame(raf);
-    }, [key, graph]); // eslint-disable-line react-hooks/exhaustive-deps
-    return shown.current;
+const DEFAULT_MAP_WIDTH = 1600;
+const DEFAULT_MAP_HEIGHT = 1000;
+
+const CATEGORY_COLORS = {
+  stairs: "#f59e0b",
+  elevators: "#64748b",
+  restrooms: "#8b5cf6",
+  laboratory: "#22c55e",
+  classroom: "#ef4444",
+  "graduate space": "#06b6d4",
+  "meeting room": "#ec4899",
+  "administrative offices": "#f97316",
+  "study space": "#14b8a6",
+};
+
+function getCategoryColor(category) {
+  const normalizedCategory = String(category ?? "")
+    .trim()
+    .toLowerCase();
+
+  return CATEGORY_COLORS[normalizedCategory] ?? "#3b82f6";
 }
 
-// A bright dot that runs along the route from you to the door, over and over,
-// so the direction to walk is obvious at a glance.
-function RoutePulse({ floor, points }) {
-    const [t, setT] = useState(0);
-    useEffect(() => {
-        let raf, last = 0;
-        const loop = (now) => {
-            if (now - last > 33) { last = now; setT(now); }
-            raf = requestAnimationFrame(loop);
-        };
-        raf = requestAnimationFrame(loop);
-        return () => cancelAnimationFrame(raf);
-    }, []);
-    const lens = [];
-    let total = 0;
-    for (let i = 1; i < points.length; i++) {
-        const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
-        lens.push(d);
-        total += d;
-    }
-    if (!total) return null;
-    let s = ((t % PULSE_MS) / PULSE_MS) * total;
-    let p = points[0];
-    for (let i = 0; i < lens.length; i++) {
-        if (s <= lens[i]) {
-            const f = lens[i] ? s / lens[i] : 0;
-            p = [points[i][0] + (points[i + 1][0] - points[i][0]) * f, points[i][1] + (points[i + 1][1] - points[i][1]) * f];
-            break;
-        }
-        s -= lens[i];
-    }
-    return (
-        <CircleMarker center={toLatLng(floor, p[0], p[1])} radius={6} interactive={false}
-                      pathOptions={{ color: "#bfdbfe", weight: 3, fillColor: "#ffffff", fillOpacity: 1 }} />
-    );
-}
+function MapUpdater({ bounds }) {
+  const map = useMap();
 
-// Fits the route when directions start, then keeps "you" on screen.
-function NavCamera({ floor, points, me, active }) {
-    const map = useMap();
-    const fittedFor = useRef(null);
-    useEffect(() => {
-        if (!active || !points?.length) { fittedFor.current = null; return; }
-        const key = `${points.at(-1)}`;
-        if (fittedFor.current === key) return;
-        fittedFor.current = key;
-        map.fitBounds(L.latLngBounds(points.map(([x, y]) => toLatLng(floor, x, y))), { padding: [60, 60], maxZoom: 0 });
-    }, [active, points, floor, map]);
-    useEffect(() => {
-        if (active && me) map.panInside(toLatLng(floor, me.x, me.y), { padding: [60, 60] });
-    }, [active, me?.x, me?.y]); // eslint-disable-line react-hooks/exhaustive-deps
-    return null;
-}
+  useEffect(() => {
+    map.setMaxBounds(bounds);
+    map.fitBounds(bounds);
+  }, [map, bounds]);
 
-// Zooms to a room picked from search / the directory.
-function FocusRoom({ floor, room }) {
-    const map = useMap();
-    useEffect(() => {
-        if (!room) return;
-        const b = L.latLngBounds(room.polygon.map(([x, y]) => toLatLng(floor, x, y)));
-        map.fitBounds(b, { padding: [90, 90], maxZoom: 1 });
-    }, [room?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-    return null;
+  return null;
 }
 
 function Maps() {
-    const { data, error } = useBuilding();
-    const live = useLiveTracking();
-    const [params, setParams] = useSearchParams();
-    const debug = params.has("debug");
+  // State variables for building, floors, rooms, and selected floor
+  const [building, setBuilding] = useState(null);
+  const [floors, setFloors] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [selectedFloor, setSelectedFloor] = useState(null);
+  const [searchText, setSearchText] = useState("");
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [searchParams] = useSearchParams();
+  const requestedRoomId = searchParams.get("room");
 
-    const [level, setLevel] = useState(null);
-    const [query, setQuery] = useState("");
-    const [hidden, setHidden] = useState(() => new Set());
-    const [navigating, setNavigating] = useState(false);
-    const [myTag, setMyTagState] = useState(getMyTag);
-    const [lights, setLights] = useState({ connected: false, status: "" });
-    const [showLegend, setShowLegend] = useState(false);
+  const [loadingBuilding, setLoadingBuilding] =
+    useState(true);
 
-    // on the Pi's Wi-Fi this phone is tracked by its own packets: learn its tag
-    useEffect(() => {
-        identifyPhone().then((tag) => { if (tag) setMyTagState(tag); });
-    }, []);
+  const [loadingRooms, setLoadingRooms] =
+    useState(false);
 
-    const rooms = data?.rooms ?? [];
-    const floors = data?.floors ?? [];
-    const selectedRoom = useMemo(() => findRoom(rooms, params.get("room")), [rooms, params]);
+  const [error, setError] = useState(null);
 
-    // start on the first floor (or the floor of a linked room)
-    useEffect(() => {
-        if (!data || level !== null) return;
-        const linked = findRoom(data.rooms, params.get("room"));
-        setLevel(linked?.level ?? data.floors.find((f) => f.level === 1)?.level ?? data.floors[0]?.level ?? null);
-    }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  /*
+   *  Load Drosdick Hall and its floors.
+   */
+  useEffect(() => {
+    async function loadBuilding() {
+      setLoadingBuilding(true);
+      setError(null);
 
-    useEffect(() => {
-        if (selectedRoom && selectedRoom.level !== null) setLevel(selectedRoom.level);
-        // "?go" (from /demo): start directions straight away, then drop it so "End directions" sticks
-        if (selectedRoom && params.has("go")) {
-            setNavigating(true);
-            const next = new URLSearchParams(params);
-            next.delete("go");
-            setParams(next, { replace: true });
-        }
-    }, [selectedRoom?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+      const { data, error: buildingError } =
+        await supabase
+          .from("buildings")
+          .select(`
+            id,
+            name,
+            description,
+            floors (
+              id,
+              building_id,
+              level,
+              name,
+              image_url,
+              map_width,
+              map_height
+            )
+          `)
+          .eq("id", 1)
+          .single();
 
-    const floor = floors.find((f) => f.level === level) ?? null;
-    const floorRooms = useMemo(() => rooms.filter((r) => r.level === level), [rooms, level]);
-    const categories = useMemo(() => [...new Set(floorRooms.map((r) => r.category))].sort(), [floorRooms]);
-    const results = useMemo(() => searchRooms(rooms, query).slice(0, 8), [rooms, query]);
+      console.log("Building response:", {
+        data,
+        buildingError,
+      });
 
-    const routeLevel = selectedRoom?.level ?? level;
-    const graph = useRouteGraph(routeLevel);
+      if (buildingError) {
+        console.error(
+          "Building loading error:",
+          buildingError
+        );
 
-    // which live tag is "me": the one picked on this phone, or the only one around
-    const placedTags = live.tags.filter((t) => t.x !== null);
-    const meTagId = myTag || (placedTags.length === 1 ? placedTags[0].id : "");
-    const me = placedTags.find((t) => t.id === meTagId) ?? null;
-    const pxPerMeter = live.model?.pxPerMeter ?? 13;
+        setError(buildingError.message);
+        setLoadingBuilding(false);
+        return;
+      }
 
-    // live dot snapped onto the hallway when it's close to one
-    const lastSnap = useRef(null);
-    const meSnapped = useMemo(() => {
-        if (!me || !graph || me.floor !== graph.floor) return (lastSnap.current = null);
-        const s = snapToGraph(graph, me.x, me.y, lastSnap.current);
-        lastSnap.current = s && s.d <= SNAP_MAX_M * pxPerMeter ? { x: s.x, y: s.y } : { x: me.x, y: me.y };
-        return lastSnap.current;
-    }, [me?.x, me?.y, me?.floor, graph, pxPerMeter]); // eslint-disable-line react-hooks/exhaustive-deps
+      const sortedFloors = [
+        ...(data.floors ?? []),
+      ].sort((a, b) => a.level - b.level);
 
-    const usingLive = Boolean(meSnapped);
-    const meShown = useHallwayGlide(graph, meSnapped);
-    const start = meSnapped ?? graph?.start ?? null;
+      setBuilding(data);
+      setFloors(sortedFloors);
 
-    const nav = useMemo(() => {
-        if (!navigating || !selectedRoom || !graph || !start || selectedRoom.level !== graph.floor) return null;
-        const r = route(graph, start, selectedRoom);
-        if (!r) return null;
-        const meters = r.lengthPx / pxPerMeter;
-        return { ...r, meters, steps: directions(r.points, pxPerMeter, selectedRoom.name) };
-    }, [navigating, selectedRoom, graph, start?.x, start?.y, pxPerMeter]); // eslint-disable-line react-hooks/exhaustive-deps
+      /*
+       * Start on the first floor when available.
+       */
+      const startingFloor =
+        sortedFloors.find(
+          (floor) => floor.name === "First Floor"
+        ) ??
+        sortedFloors.find(
+          (floor) => floor.level === 1
+        ) ??
+        sortedFloors[0];
 
-    // zone tracking: arriving = reaching the zone whose scanner is closest to the door
-    const destZone = useMemo(() => {
-        if (!selectedRoom || !graph) return null;
-        const door = doorFor(graph, selectedRoom);
-        const placed = live.nodes.filter((n) => n.placed && n.floor === selectedRoom.level);
-        placed.sort((a, b) => Math.hypot(a.x - door.x, a.y - door.y) - Math.hypot(b.x - door.x, b.y - door.y));
-        return placed[0]?.id ?? null;
-    }, [selectedRoom?.id, graph, live.nodes.map((n) => n.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-    const inDestZone = live.tracking === "zones" && me?.zone && me.zone === destZone;
-    const arrived = Boolean(nav && usingLive && (nav.meters <= ARRIVED_M || inDestZone));
-    const restroom = useMemo(() => findRoom(rooms, RESTROOM), [rooms]);
+      setSelectedFloor(
+        startingFloor?.level ?? null
+      );
 
-    // tell the tracker what we're doing: /live shows the route, and the tracker
-    // favours positions along the route we're showing (keeps the dot from
-    // wandering into side hallways). Sent every few seconds as the route updates.
-    const lightId = lightIdFor(selectedRoom);
-    const routeRef = useRef(null);
-    routeRef.current = nav?.points ?? null;
-    useEffect(() => {
-        if (!navigating || !meTagId || live.status !== "live") return;
-        const send = () => api("nav", { method: "POST", body: { tag: meTagId, room: selectedRoom?.id, roomName: selectedRoom?.name,
-                                                                 roomNumber: selectedRoom?.roomNumber, route: routeRef.current } }).catch(() => {});
-        send();
-        const timer = setInterval(send, 3000);
-        return () => {
-            clearInterval(timer);
-            api("nav", { method: "POST", body: { tag: meTagId, room: null } }).catch(() => {});
-        };
-    }, [navigating, meTagId, selectedRoom?.id, live.status === "live"]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    useEffect(() => {
-        if (!lights.connected) return;
-        if (navigating && lightId && !arrived) sendCommand(`nav ${lightId}`).catch(() => {});
-        else if (navigating && arrived) sendCommand("arrived").catch(() => {});
-        else sendCommand("clear").catch(() => {});
-    }, [lights.connected, navigating, lightId, arrived]);
-
-    function selectRoom(room) {
-        const next = new URLSearchParams(params);
-        if (room) next.set("room", room.id);
-        else next.delete("room");
-        setParams(next, { replace: true });
-        setNavigating(false);
-        setQuery("");
+      setLoadingBuilding(false);
     }
 
-    function toggleCategory(cat) {
-        setHidden((prev) => {
-            const next = new Set(prev);
-            next.has(cat) ? next.delete(cat) : next.add(cat);
-            return next;
-        });
-    }
+    loadBuilding();
+  }, []);
 
-    function chooseTag(id) {
-        setMyTag(id);
-        setMyTagState(id);
-    }
-
-    async function connectLights() {
-        try {
-            const name = await connectNode(
-                (msg) => setLights((l) => ({ ...l, status: msg.ok ? `lights: ${msg.cmd}` : "lights error" })),
-                () => setLights({ connected: false, status: "lights disconnected" }),
-            );
-            setLights({ connected: true, status: `connected to ${name}` });
-        } catch (err) {
-            setLights({ connected: false, status: err.message });
-        }
-    }
-
-    if (error) return <><NavBar /><p className="nv-message">Could not load the map: {error}</p></>;
-    if (!data || !floor) return <><NavBar /><p className="nv-message">Loading Drosdick Hall map...</p></>;
-
-    const meRoom = me ? roomAt(rooms, me.x, me.y, me.floor) : null;
-    const nextStep = nav?.steps[0];
-
+  /*
+   * Determine the selected floor record.
+   *
+   * This must appear before the room-loading effect.
+   */
+  const currentFloor = useMemo(() => {
     return (
-        <>
-            <NavBar />
-            <main className="maps-page nv-page">
-                <header className="nv-header">
-                    <div>
-                        <h1>{data.building?.name ?? "Drosdick Hall"}</h1>
-                        <p className="nv-sub">Search for a room or tap one on the map, then get directions.</p>
-                    </div>
-                    <div className={`floor-selector ${navigating ? "nv-hide-phone" : ""}`} aria-label="Choose a floor">
-                        {floors.map((f) => (
-                            <button key={f.id} type="button" className={f.level === level ? "active-floor" : ""}
-                                    onClick={() => setLevel(f.level)}>{f.name}</button>
-                        ))}
-                    </div>
-                </header>
-
-                <div className={`nv-search ${navigating ? "nv-hide-phone" : ""}`}>
-                    <input type="search" placeholder="Search rooms, e.g. 105, Brain Lab, restroom" value={query}
-                           onChange={(e) => setQuery(e.target.value)} aria-label="Search rooms" />
-                    {results.length > 0 && (
-                        <ul className="nv-results">
-                            {results.map((r) => (
-                                <li key={r.id}>
-                                    <button type="button" onClick={() => selectRoom(r)}>
-                                        <span className="nv-swatch" style={{ background: roomColor(r.category) }} />
-                                        <strong>{r.name}</strong>
-                                        <small>{[r.roomNumber !== r.name && r.roomNumber, r.category,
-                                                 floors.find((f) => f.level === r.level)?.name].filter(Boolean).join(" · ")}</small>
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    {query && results.length === 0 && <p className="nv-results nv-empty">No rooms match "{query}"</p>}
-                </div>
-
-                <div className="nv-layout">
-                    <div className="nv-map-col">
-                        <FloorMap floor={floor} rooms={floorRooms} selectedRoomId={selectedRoom?.id}
-                                  hiddenCategories={hidden} onRoomClick={selectRoom}>
-                            {debug && <GraphOverlay graph={graph} floor={floor} />}
-                            {nav && graph?.floor === floor.level && (
-                                <>
-                                    <Polyline positions={nav.points.map(([x, y]) => toLatLng(floor, x, y))}
-                                              pathOptions={{ color: "#ffffff", weight: 10, opacity: 0.9 }} interactive={false} />
-                                    <Polyline positions={nav.points.map(([x, y]) => toLatLng(floor, x, y))}
-                                              pathOptions={{ color: "#2563eb", weight: 6, className: "nv-route" }} interactive={false} />
-                                    {!arrived && <RoutePulse floor={floor} points={nav.points} />}
-                                    {!usingLive && (
-                                        <CircleMarker center={toLatLng(floor, start.x, start.y)} radius={9}
-                                                      pathOptions={{ color: "#fff", weight: 3, fillColor: "#16a34a", fillOpacity: 1 }}>
-                                            <Tooltip permanent direction="top" offset={[0, -8]}>{graph.start?.label ?? "Start"}</Tooltip>
-                                        </CircleMarker>
-                                    )}
-                                </>
-                            )}
-                            <LiveTrackingLayer live={live} floor={floor} showNodes={debug || !navigating}
-                                               glideMs={1}
-                                               meTag={meTagId} positions={meShown && me ? { [me.id]: meShown } : undefined} />
-                            <NavCamera floor={floor} points={nav?.points} me={meSnapped} active={Boolean(nav)} />
-                            <FocusRoom floor={floor} room={navigating ? null : selectedRoom} />
-                        </FloorMap>
-                        <div className={`nv-chip ${live.status} ${nav ? "nav" : ""} ${arrived ? "arrived" : ""}`}>
-                            <span className={`live-dot ${live.status}`} />
-                            {nav
-                                ? arrived ? `You've arrived at ${selectedRoom.name}`
-                                    : <><b>{nextStep && nextStep.meters > 0 ? `In ${nextStep.meters} m, ` : ""}{nextStep?.text}</b>
-                                        <small>{Math.max(1, Math.round(nav.meters))} m to go</small></>
-                                : live.status === "live"
-                                ? me ? `Live: you're ${me.zoneName ? `in ${me.zoneName}` : meRoom ? `in ${meRoom.name}` : "in the hallway"}`
-                                    : `Live tracking on · ${placedTags.length} tag${placedTags.length === 1 ? "" : "s"}`
-                                : "Live tracking offline"}
-                        </div>
-                    </div>
-
-                    <aside className="nv-side">
-                        {selectedRoom ? (
-                            <section className="nv-card">
-                                <div className="nv-card-head">
-                                    <div>
-                                        <h2>{selectedRoom.name}</h2>
-                                        <p className="nv-sub">
-                                            {[selectedRoom.roomNumber !== selectedRoom.name && `Room ${selectedRoom.roomNumber}`,
-                                              selectedRoom.category, floors.find((f) => f.level === selectedRoom.level)?.name]
-                                                .filter(Boolean).join(" · ")}
-                                        </p>
-                                    </div>
-                                    <button type="button" className="nv-x" aria-label="Close" onClick={() => selectRoom(null)}>×</button>
-                                </div>
-                                {selectedRoom.description && <p>{selectedRoom.description}</p>}
-
-                                {!navigating ? (
-                                    <button type="button" className="nv-btn primary" onClick={() => setNavigating(true)}
-                                            disabled={!graph || selectedRoom.level !== graph.floor}>
-                                        Directions
-                                    </button>
-                                ) : (
-                                    <button type="button" className="nv-btn" onClick={() => setNavigating(false)}>End directions</button>
-                                )}
-                                {graph === null && <p className="nv-sub">Directions aren't mapped for this floor yet.</p>}
-                            </section>
-                        ) : (
-                            <section className="nv-card nv-hint">
-                                {restroom && (
-                                    <button type="button" className="nv-quick" onClick={() => { selectRoom(restroom); setNavigating(true); }}>
-                                        Take me to the restroom
-                                    </button>
-                                )}
-                                <h2>Where to?</h2>
-                                <p className="nv-sub">Search above or tap a room on the map.</p>
-                            </section>
-                        )}
-
-                        {navigating && nav && (
-                            <section className={`nv-card nv-nav ${arrived ? "arrived" : ""}`}>
-                                {arrived ? (
-                                    <h2>You've arrived at {selectedRoom.name}</h2>
-                                ) : (
-                                    <>
-                                        <p className="nv-big">{Math.max(1, Math.round(nav.meters))} m
-                                            <small> · about {Math.max(1, Math.round(nav.meters / 1.3 / 60))} min walk</small></p>
-                                        {nextStep && (
-                                            <p className="nv-next">
-                                                {nextStep.meters > 0 ? `In ${nextStep.meters} m, ` : ""}{nextStep.text}
-                                            </p>
-                                        )}
-                                        <ol className="nv-steps">
-                                            {nav.steps.slice(1).map((s, i) => <li key={i}>then {s.meters} m, {s.text}</li>)}
-                                        </ol>
-                                    </>
-                                )}
-                                <LightStrip lights={live.lights} compact />
-                                <p className="nv-sub">
-                                    From: {usingLive ? `your live position${me?.zoneName ? ` (${me.zoneName})` : ""}` : `${graph.start?.label ?? "the entrance"}${live.status === "live" ? " (no live position for you yet)" : ""}`}
-                                </p>
-                                {placedTags.length > 1 && (
-                                    <label className="nv-field">
-                                        I'm carrying
-                                        <select value={meTagId} onChange={(e) => chooseTag(e.target.value)}>
-                                            <option value="">choose a tag</option>
-                                            {placedTags.map((t) => <option key={t.id} value={t.id}>{t.id}</option>)}
-                                        </select>
-                                    </label>
-                                )}
-                                {lightsSupported() && (
-                                    <div className="nv-lights">
-                                        {lights.connected
-                                            ? <button type="button" className="nv-btn small" onClick={disconnectNode}>Disconnect wall lights</button>
-                                            : <button type="button" className="nv-btn small" onClick={connectLights}>Connect wall lights</button>}
-                                        <span className="nv-sub">{lightId ? lights.status : "No wall lights on this route"}</span>
-                                    </div>
-                                )}
-                            </section>
-                        )}
-
-                        <section className="nv-card">
-                            <button type="button" className="nv-legend-toggle" onClick={() => setShowLegend(!showLegend)}>
-                                Room types {showLegend ? "▴" : "▾"}
-                            </button>
-                            {showLegend && (
-                                <div className="nv-legend">
-                                    {categories.map((c) => (
-                                        <label key={c}>
-                                            <input type="checkbox" checked={!hidden.has(c)} onChange={() => toggleCategory(c)} />
-                                            <span className="nv-swatch" style={{ background: roomColor(c) }} />
-                                            {c}
-                                        </label>
-                                    ))}
-                                    <div className="nv-legend-actions">
-                                        <button type="button" onClick={() => setHidden(new Set())}>Show all</button>
-                                        <button type="button" onClick={() => setHidden(new Set(categories))}>Hide all</button>
-                                    </div>
-                                </div>
-                            )}
-                        </section>
-                        <p className="nv-foot">Map data: {data.source === "supabase" ? "live database" : "offline copy"}</p>
-                    </aside>
-                </div>
-            </main>
-        </>
+      floors.find(
+        (floor) => floor.level === selectedFloor
+      ) ?? null
     );
+  }, [floors, selectedFloor]);
+
+  /*
+  * Load the requested room's floor when the room ID is available.
+  */
+  useEffect(() => {
+    if (!requestedRoomId || floors.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function selectRequestedRoomFloor() {
+      const { data, error: roomError } = await supabase
+        .from("rooms")
+        .select(`
+        id,
+        floor_id
+      `)
+        .eq("id", requestedRoomId)
+        .maybeSingle();
+
+      if (cancelled) {
+        return;
+      }
+
+      if (roomError) {
+        console.error(
+          "Unable to find requested room:",
+          roomError
+        );
+        return;
+      }
+
+      if (!data) {
+        console.warn(
+          `Room ${requestedRoomId} was not found`
+        );
+        return;
+      }
+
+      const targetFloor = floors.find(
+        (floor) =>
+          String(floor.id) === String(data.floor_id)
+      );
+
+      if (!targetFloor) {
+        console.warn(
+          `Floor ${data.floor_id} was not found`
+        );
+        return;
+      }
+
+      setSelectedFloor(targetFloor.level);
+    }
+
+    selectRequestedRoomFloor();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedRoomId, floors]);
+  /*
+  * find available categories from the rooms
+  */
+  const availableCategories = useMemo(() => {
+    return [
+      ...new Set(
+        rooms.map((room) => room.category?.trim()).filter(Boolean)
+      ),
+    ].sort();
+  }, [rooms]);
+
+  /*
+ * Select all categories when rooms for a floor load.
+ */
+  useEffect(() => {
+    setSelectedCategories(availableCategories);
+  }, [currentFloor?.id, availableCategories]);
+
+  /*
+   * Clear search only when the user changes floors.
+   */
+  useEffect(() => {
+    setSearchText("");
+  }, [currentFloor?.id]);
+
+  /*
+   * Load rooms for the selected floor.
+   */
+  useEffect(() => {
+    const floorId = currentFloor?.id;
+
+    if (!floorId) {
+      setRooms([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadRooms() {
+      setLoadingRooms(true);
+      setError(null);
+
+      console.log(
+        "Loading rooms for floor:",
+        currentFloor
+      );
+
+      const { data, error: roomError } =
+        await supabase
+          .from("rooms")
+          .select(`
+            id,
+            floor_id,
+            name,
+            room_number,
+            description,
+            category,
+            coordinates:polygon
+          `)
+          .eq("floor_id", floorId)
+          .order("name", { ascending: true });
+
+      console.log("Raw room query result:", {
+        floorId,
+        roomCount: data?.length,
+        data,
+        roomError,
+      });
+
+      if (cancelled) {
+        return;
+      }
+
+      if (roomError) {
+        console.error(
+          "Room loading error:",
+          roomError
+        );
+
+        setError(roomError.message);
+        setRooms([]);
+      } else {
+        setRooms(data ?? []);
+      }
+
+      setLoadingRooms(false);
+    }
+
+    loadRooms();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentFloor?.id]);
+
+  /*
+   * Set the dimensions for the current floor.
+   */
+  const mapWidth =
+    currentFloor?.map_width ?? DEFAULT_MAP_WIDTH;
+
+  const mapHeight =
+    currentFloor?.map_height ?? DEFAULT_MAP_HEIGHT;
+
+  const mapBounds = useMemo(
+    () => [
+      [0, 0],
+      [mapHeight, mapWidth],
+    ],
+    [mapHeight, mapWidth]
+  );
+
+  /*
+  * filtered rooms based on search text and selected categories
+  */
+  const filteredRooms = useMemo(() => {
+    const normalizedQuery = searchText
+      .trim()
+      .toLowerCase();
+
+    return rooms.filter((room) => {
+      const category = room.category?.trim();
+
+      /*
+       * Match the Directory page's searchable fields.
+       */
+      const searchableText = [
+        room.name,
+        room.room_number,
+        room.category,
+        room.description,
+        selectedFloor,
+        getFloorName(selectedFloor),
+      ]
+        .filter(
+          (value) =>
+            value !== null &&
+            value !== undefined &&
+            value !== ""
+        )
+        .join(" ")
+        .toLowerCase();
+
+      const searchMatches =
+        !normalizedQuery ||
+        searchableText.includes(normalizedQuery);
+
+      /*
+       * While searching, show matches even if every
+       * category was previously deselected.
+       */
+      const categoryMatches =
+        normalizedQuery !== "" ||
+        selectedCategories.includes(category);
+
+      return searchMatches && categoryMatches;
+    });
+  }, [
+    rooms,
+    searchText,
+    selectedCategories,
+    selectedFloor,
+  ]);
+
+  /*
+   * Convert the Supabase room rows into GeoJSON.
+   */
+  const visibleRooms = useMemo(() => {
+    console.log(
+      "Rooms before GeoJSON conversion:",
+      rooms
+    );
+
+    const features = filteredRooms
+      .map((room) => {
+        if (!Array.isArray(room.coordinates)) {
+          console.warn(
+            `Room ${room.id} has invalid coordinates`,
+            room.coordinates
+          );
+
+          return null;
+        }
+
+        if (room.coordinates.length < 3) {
+          console.warn(
+            `Room ${room.id} has too few points`,
+            room.coordinates
+          );
+
+          return null;
+        }
+
+        /*
+         * Convert image Y coordinates into Leaflet Y
+         * coordinates.
+         */
+        const points = room.coordinates.map(
+          ([x, imageY]) => [
+            Number(x),
+            mapHeight - Number(imageY),
+          ]
+        );
+
+        /*
+         * Reject coordinates that could not be converted
+         * into numbers.
+         */
+        const hasInvalidPoint = points.some(
+          ([x, y]) =>
+            !Number.isFinite(x) ||
+            !Number.isFinite(y)
+        );
+
+        if (hasInvalidPoint) {
+          console.warn(
+            `Room ${room.id} has non-numeric coordinates`,
+            room.coordinates
+          );
+
+          return null;
+        }
+
+        /*
+         * Close the polygon if necessary.
+         */
+        const firstPoint = points[0];
+        const lastPoint =
+          points[points.length - 1];
+
+        if (
+          firstPoint[0] !== lastPoint[0] ||
+          firstPoint[1] !== lastPoint[1]
+        ) {
+          points.push([...firstPoint]);
+        }
+
+        return {
+          type: "Feature",
+
+          geometry: {
+            type: "Polygon",
+            coordinates: [points],
+          },
+
+          properties: {
+            id: String(room.id),
+            name: room.name,
+            room_number: room.room_number,
+            description: room.description,
+            category: room.category,
+            type: room.category,
+            level: selectedFloor,
+          },
+        };
+      })
+      .filter(Boolean);
+
+    console.log(
+      "GeoJSON room features:",
+      features
+    );
+
+    return {
+      type: "FeatureCollection",
+      features,
+    };
+  }, [filteredRooms, mapHeight, selectedFloor]);
+
+  /*
+  * Function to convert the numeric floor id to display text
+  */
+  function getFloorName(level) {
+    const floorNames = {
+      4: "Basement Floor",
+      0: "Ground Floor",
+      1: "First Floor",
+      2: "Second Floor",
+      3: "Third Floor",
+    };
+
+    return floorNames[Number(level)] ?? `Floor ${level}`;
+  }
+  /*
+   * Bind a popup to every room polygon.
+   */
+  function addRoomPopup(feature, layer) {
+    const room = feature.properties ?? {};
+
+    const popupContent =
+      document.createElement("div");
+
+    popupContent.className = "room-popup";
+
+    const title =
+      document.createElement("strong");
+
+    title.textContent =
+      room.name ?? "Unnamed room";
+
+    popupContent.appendChild(title);
+
+    const floor =
+      document.createElement("div");
+
+    floor.textContent =
+      room.level !== null && room.level !== undefined
+        ? getFloorName(room.level)
+        : "Floor: Unknown";
+
+    popupContent.appendChild(floor);
+
+    const roomNumber = document.createElement("div");
+
+    roomNumber.textContent = `Location ID: ${room.room_number ?? "Unknown"}`;
+
+    popupContent.appendChild(roomNumber);
+
+    const category =
+      document.createElement("div");
+
+    category.textContent =
+      `Category: ${room.category ?? "Uncategorized"
+      }`;
+
+    popupContent.appendChild(category);
+
+    if (room.description) {
+      const description =
+        document.createElement("p");
+
+      description.textContent =
+        room.description;
+
+      description.style.marginBottom = "0";
+
+      popupContent.appendChild(description);
+    }
+
+    layer.bindPopup(popupContent, {
+      maxWidth: 300,
+      closeButton: true,
+    });
+
+    if (
+      requestedRoomId &&
+      String(room.id) === String(requestedRoomId)
+    ) {
+      function openRequestedRoom() {
+        /*
+         * Wait until Leaflet has completely added the
+         * polygon to the map.
+         */
+        window.setTimeout(() => {
+          const map = layer._map;
+
+          if (map && typeof layer.getBounds === "function") {
+            map.fitBounds(layer.getBounds(), {
+              padding: [60, 60],
+              maxZoom: 2,
+            });
+          }
+
+          layer.openPopup();
+        }, 100);
+
+        layer.off("add", openRequestedRoom);
+      }
+
+      layer.on("add", openRequestedRoom);
+    }
+  }
+
+  function handleCoordinateChange(coordinate) {
+    console.log(
+      `Map point: [${coordinate.x}, ${coordinate.y}]`
+    );
+  }
+
+  /*
+   * Style rooms by category.
+   */
+  function getRoomStyle(feature) {
+    const category = feature.properties.category;
+
+    return {
+      color: "#172554",
+      weight: 2,
+      fillColor: getCategoryColor(category),
+      fillOpacity: 0.3,
+      interactive: true,
+    };
+  }
+
+  /*
+  * functions for search
+  */
+  function toggleCategory(category) {
+    setSelectedCategories((currentCategories) => {
+      if (currentCategories.includes(category)) {
+        return currentCategories.filter(
+          (currentCategory) => currentCategory !== category
+        );
+      }
+
+      return [...currentCategories, category];
+    });
+  }
+
+  function selectAllCategories() {
+    setSelectedCategories(availableCategories);
+  }
+
+  function deselectAllCategories() {
+    setSelectedCategories([]);
+  }
+
+
+  /*
+   * All hooks are above these conditional returns.
+   */
+  if (loadingBuilding) {
+    return (
+      <p>Loading Drosdick Hall map...</p>
+    );
+  }
+
+  if (error && !building) {
+    return (
+      <p>Could not load map: {error}</p>
+    );
+  }
+
+  if (!currentFloor) {
+    return <p>No floor plans were found.</p>;
+  }
+
+  return (
+    <main className="maps-page">
+      <Navbar />
+      <header className="maps-header">
+        <div>
+          <h1>
+            {building?.name ?? "Building"} Map
+          </h1>
+
+          <p>
+            {building?.description ??
+              "Select a floor, then choose a room."}
+          </p>
+        </div>
+
+        <div
+          className="floor-selector"
+          aria-label="Choose a floor"
+        >
+          {floors.map((floor) => (
+            <button
+              key={floor.id}
+              type="button"
+              className={
+                selectedFloor === floor.level
+                  ? "active-floor"
+                  : ""
+              }
+              onClick={() =>
+                setSelectedFloor(floor.level)
+              }
+            >
+              {floor.name}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <section className="map-controls">
+        <div className="map-search">
+          <label htmlFor="room-search">
+            Search locations
+          </label>
+
+          <div className="search-input-wrapper">
+            <span
+              className="search-icon"
+              aria-hidden="true"
+            >
+              ⌕
+            </span>
+
+            <input
+              id="room-search"
+              type="search"
+              value={searchText}
+              placeholder="Search by name, room, or category"
+              onChange={(event) =>
+                setSearchText(event.target.value)
+              }
+            />
+
+            {searchText && (
+              <button
+                type="button"
+                className="clear-search"
+                onClick={() => setSearchText("")}
+                aria-label="Clear search"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {searchText && filteredRooms.length === 0 && (
+          <p className="map-search-message">
+            No matching locations were found on{" "}
+            {getFloorName(selectedFloor)}.
+          </p>
+        )}
+
+        {searchText && filteredRooms.length > 0 && (
+          <p className="map-search-message">
+            {filteredRooms.length}{" "}
+            {filteredRooms.length === 1
+              ? "location"
+              : "locations"}{" "}
+            found on {getFloorName(selectedFloor)}.
+          </p>
+        )}
+
+        <p className="filter-results">
+          Showing {filteredRooms.length} of {rooms.length} locations
+        </p>
+      </section>
+
+      {error && (
+        <p className="map-error">
+          Could not load rooms: {error}
+        </p>
+      )}
+
+      {loadingRooms && (
+        <p>Loading rooms...</p>
+      )}
+
+      <aside className="map-legend">
+        <div className="legend-header">
+          <h2>Room Types</h2>
+
+          <span>
+            {filteredRooms.length} of {rooms.length} selected
+          </span>
+        </div>
+
+        <div className="legend-options">
+          {availableCategories.map((category) => {
+            const color = getCategoryColor(category);
+
+            return (
+              <label
+                key={category}
+                className="legend-option"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedCategories.includes(category)}
+                  onChange={() => toggleCategory(category)}
+                  style={{ accentColor: color }}
+                />
+
+                <span
+                  className="legend-color"
+                  style={{ backgroundColor: color }}
+                  aria-hidden="true"
+                />
+
+                <span className="legend-label">
+                  {category}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+
+        <div className="legend-buttons">
+          <button
+            type="button"
+            onClick={selectAllCategories}
+          >
+            Select all
+          </button>
+
+          <button
+            type="button"
+            onClick={deselectAllCategories}
+          >
+            Deselect all
+          </button>
+        </div>
+      </aside>
+
+      <MapContainer
+        crs={L.CRS.Simple}
+        bounds={mapBounds}
+        minZoom={-2}
+        maxZoom={4}
+        maxBounds={mapBounds}
+        maxBoundsViscosity={1}
+        className="indoor-map"
+      >
+
+        <MapUpdater bounds={mapBounds} />
+
+        <ImageOverlay
+          key={`image-${currentFloor.id}`}
+          url={currentFloor.image_url}
+          bounds={mapBounds}
+        />
+
+        <CoordinatePicker
+          imageHeight={mapHeight}
+          onCoordinateChange={
+            handleCoordinateChange
+          }
+        />
+
+        {visibleRooms.features.length > 0 && (
+          <GeoJSON
+            key={`rooms-${currentFloor.id}-${requestedRoomId ?? "none"}-${filteredRooms
+              .map((room) => room.id)
+              .join("-")}`}
+            data={visibleRooms}
+            style={getRoomStyle}
+            onEachFeature={addRoomPopup}
+            interactive
+          />
+        )}
+      </MapContainer>
+    </main>
+  );
 }
 
 export default Maps;

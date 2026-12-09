@@ -47,7 +47,7 @@ export default function LightStrip({ lights, compact = false }) {
     const ctl = lights?.controller;
     const last = lights?.last;
     const px = frame(mode, zone, performance.now() - since.current);
-    const label = { off: "off", route: "showing the route", zone: `you're in zone ${zone}`, arrived: "arrived" }[mode] ?? mode;
+    const label = { off: "off", route: "showing the route", zone: `zone ${zone}`, arrived: "arrived" }[mode] ?? mode;
 
     return (
         <div className={`nv-strip ${compact ? "compact" : ""}`}>
@@ -60,10 +60,10 @@ export default function LightStrip({ lights, compact = false }) {
                 {Array.from({ length: ZONES }, (_, i) => <span key={i}>Zone {i + 1}</span>)}
             </div>
             <p className="nv-sub">
-                Hallway lights: <b>{label}</b>
-                {ctl?.online
-                    ? <> · controller {ctl.id} on Wi-Fi{last?.rttMs != null ? `, last command ${Math.round(last.rttMs)} ms` : ""}{last && !last.ok && !last.simulated ? " (failed)" : ""}</>
-                    : <> · light controller offline, showing what it will do</>}
+                Hallway lights: {label}
+                {!compact && (ctl?.online
+                    ? ` · controller online${last?.rttMs != null ? `, last command ${Math.round(last.rttMs)} ms` : ""}`
+                    : " · controller offline")}
             </p>
         </div>
     );

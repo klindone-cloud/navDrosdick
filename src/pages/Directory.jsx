@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import NavBar from "../components/NavBar";
 import { useEffect, useMemo, useState } from 'react';
 
-import {parseCSV} from "../data/createRooms";
+import { supabase } from "../lib/supabaseClient";
 import "../css/directory.css";
 
 const emptyRooms = {
@@ -11,7 +11,7 @@ const emptyRooms = {
 };
 
 const levels = {
-    "0" : {
+    "0": {
         name: "Ground Floor",
     },
     "1": {
@@ -36,58 +36,93 @@ function Directory() {
     const [error, setError] = useState("");
 
     useEffect(() => {
-        const controller = new AbortController();
+        let cancelled = false;
 
         async function loadRooms() {
             try {
                 setLoading(true);
                 setError("");
 
-                const response = await fetch(
-                    "data/FirstFloor2.csv",
-                    {
-                        signal: controller.signal,
-                    },
-                );
+                const { data, error: roomError } = await supabase
+                    .from("rooms")
+                    .select(`
+          id,
+          floor_id,
+          name,
+          room_number,
+          description,
+          category,
+          floor:floors (
+            level,
+            name
+          )
+        `)
+                    .order("name", { ascending: true });
 
-                if(!response.ok){
-                    throw new Error(
-                        `Unable to load directory: HTTP ${response.status}`,
-                    );
+                if (cancelled) {
+                    return;
                 }
 
-                const csvText = await response.text();
-                
-
-                const parsedRooms = parseCSV(
-                    csvText
-                );
-
-                //checks to see if html was returned instead of csv data
-                if (csvText.trimStart().startsWith("<")) {
-                    throw new Error (
-                        "Expected CSV data but received HTML.",
-                    );
+                if (roomError) {
+                    throw roomError;
                 }
 
-                setRooms(parsedRooms);
-            } catch (error) {
-                if (error.name != "AbortError") {
+                /*
+                 * Convert Supabase rows into the same GeoJSON-like
+                 * structure the existing Directory UI expects.
+                 */
+                const directoryRooms = {
+                    type: "FeatureCollection",
+
+                    features: (data ?? []).map((room) => ({
+                        type: "Feature",
+                        geometry: null,
+
+                        properties: {
+                            id: String(room.id),
+                            name: room.name,
+                            description: room.description,
+
+                            /*
+                             * Keep the old property names so the search
+                             * and location cards do not need to change.
+                             */
+                            locationNumber: room.room_number,
+                            type: room.category,
+                            level: room.floor?.level,
+                            floorId: room.floor_id,
+                            floorName: room.floor?.name,
+                        },
+                    })),
+                };
+
+                console.log("Supabase directory rooms:", directoryRooms);
+
+                setRooms(directoryRooms);
+            } catch (loadError) {
+                if (!cancelled) {
                     console.error(
-                        "Directory loading error: ",
-                        error,
+                        "Directory loading error:",
+                        loadError
                     );
 
-                    setError(error.message);
+                    setError(
+                        loadError.message ??
+                        "Unable to load the location directory."
+                    );
                 }
             } finally {
-                setLoading(false);
+                if (!cancelled) {
+                    setLoading(false);
+                }
             }
         }
 
         loadRooms();
 
-        return () => controller.abort();
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     const locations = useMemo(() => {
@@ -97,7 +132,7 @@ function Directory() {
     const filteredLocations = useMemo(() => {
         const normalizedQuery = searchQuery.trim().toLowerCase();
 
-        if(!normalizedQuery){
+        if (!normalizedQuery) {
             return locations;
         }
         console.log(locations);
@@ -107,7 +142,8 @@ function Directory() {
                 location.name,
                 location.locationNumber,
                 location.type,
-                location.level, //note that since it is only parsing through first floor there is only one level
+                location.level,
+                levels[String(location.level)]?.name,
             ].filter(Boolean).join(" ").toLowerCase();
 
             return searchableText.includes(normalizedQuery);
@@ -130,7 +166,7 @@ function Directory() {
                     </p>
                 </div>
                 <Link className="directory-map-link" to="/maps">
-                View floor map
+                    View floor map
                 </Link>
             </header>
 
@@ -142,11 +178,11 @@ function Directory() {
                 <div className="search-input-wrapper">
                     <span className="search-icon" aria-hidden="true"> ⌕ </span>
 
-                    <input 
+                    <input
                         id="location-search"
                         type="search"
                         value={searchQuery}
-                        placeholder="Search by name, room, or category"
+                        placeholder="Search by name, room, floor, or category"
                         onChange={(event) => setSearchQuery(event.target.value)}
                     />
                     {searchQuery && (
@@ -203,11 +239,15 @@ function Directory() {
                                             </span>
                                         )}
                                     </div>
-                                        <div className="location-card-footer">
-                                            <span>{levels[location.level].name}</span>
+                                    <div className="location-card-footer">
+                                        <span>
+                                            {location.floorName ??
+                                                levels[String(location.level)]?.name ??
+                                                "Unknown Floor"}
+                                        </span>
 
-                                            <Link to={`/maps?room=${encodeURIComponent(location.id,)}`}>View on map</Link>
-                                        </div>
+                                        <Link to={`/maps?room=${encodeURIComponent(location.id)}`}>View on map</Link>
+                                    </div>
                                 </article>
                             ))}
                         </div>

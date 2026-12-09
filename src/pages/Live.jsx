@@ -93,7 +93,7 @@ function Live() {
                             })}
                             <p className="nv-sub">Tap a tag to see each scanner's distance estimate.</p>
                         </section>
-                        <p className="nv-foot"><Link to="/maps">Get directions</Link> · <Link to="/setup">Setup</Link></p>
+                        <p className="nv-foot"><Link to="/demo">Directions demo</Link> · <Link to="/setup">Setup</Link></p>
                     </aside>
                 </div>
             </main>

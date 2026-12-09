@@ -255,7 +255,7 @@ function Setup() {
                     )}
                 </section>
 
-                <p className="nv-foot"><Link to="/live">Live view</Link> · <Link to="/maps">Directions</Link></p>
+                <p className="nv-foot"><Link to="/live">Live view</Link> · <Link to="/demo">Directions demo</Link></p>
             </main>
         </>
     );
