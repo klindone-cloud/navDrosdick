@@ -65,7 +65,7 @@ export function GraphOverlay({ graph, floor }) {
 
 export default function FloorMap({
     floor, rooms = [], selectedRoomId, highlightRoomIds, hiddenCategories, onRoomClick, onMapClick,
-    className = "indoor-map", children,
+    className = "indoor-map", roomClassName, children,
 }) {
     const bounds = useMemo(() => [[0, 0], [floor.height, floor.width]], [floor.height, floor.width]);
 
@@ -94,6 +94,7 @@ export default function FloorMap({
                     <Polygon
                         key={`${floor.id}-${room.id}-${selected}`}
                         positions={room.polygon.map(([x, y]) => toLatLng(floor, x, y))}
+                        className={roomClassName}
                         pathOptions={{
                             color: selected ? "#1d4ed8" : color,
                             weight: selected ? 4 : 1.5,
