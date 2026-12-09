@@ -1,0 +1,58 @@
+.demo-page {
+  padding: 10px 12px 24px;
+}
+
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  color: #0f172a;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.demo-banner.arrived {
+  color: #166534;
+  border-color: #16a34a;
+  background: #f0fdf4;
+  font-weight: 700;
+}
+
+.demo-banner button {
+  margin-left: auto;
+}
+
+.demo-banner button {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #0f172a;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+}
+
+.demo-page .demo-map {
+  height: 68vh;
+  min-height: 360px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.demo-page .leaflet-control-zoom {
+  display: none;
+}
+
+.demo-label {
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+.demo-msg {
+  padding: 40px 20px;
+  text-align: center;
+}

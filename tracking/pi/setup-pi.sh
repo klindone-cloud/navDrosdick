@@ -5,7 +5,8 @@
 # What it does:
 #   1. installs Node.js
 #   2. installs the tracking server + website into /opt/navdrosdick
-#   3. runs it as a systemd service on port 80 (starts on boot)
+#   3. runs it as a systemd service on port 80 (starts on boot), plus the USB
+#      bridge service (scanners plugged straight into the Pi's USB ports)
 #   4. creates the "navDrosdick" WiFi access point profile (off until you run nav-ap-on)
 set -euo pipefail
 
@@ -23,12 +24,20 @@ if ! command -v node >/dev/null; then
     apt-get install -y nodejs
 fi
 node --version
+python3 -c 'import serial' 2>/dev/null || apt-get install -y python3-serial || true
 
 echo "==> Installing app to $APP"
 mkdir -p "$APP"
 cp "$SRC"/server/*.mjs "$APP"/
-# nodes.json comes from the repo; edit it there and redeploy
-cp "$SRC"/server/nodes.json "$APP"/nodes.json
+# nodes.json holds scanner placement + calibration done from /setup on a phone.
+# Keep the Pi's copy on redeploy (FRESH_NODES=1 replaces it with the repo's).
+# Save it into the repo with: scp pi@navdrosdick.local:/opt/navdrosdick/nodes.json tracking/server/
+if [[ ! -f "$APP/nodes.json" || "${FRESH_NODES:-0}" == "1" ]]; then
+    cp "$SRC"/server/nodes.json "$APP"/nodes.json
+else
+    echo "    keeping existing $APP/nodes.json (scanner placement + calibration)"
+fi
+cp "$SRC"/bridge/serial_bridge.py "$APP"/
 rm -rf "$APP/dist"
 cp -r "$SRC/dist" "$APP/dist"
 chown -R "$RUN_USER":"$RUN_USER" "$APP"
@@ -51,9 +60,25 @@ RestartSec=2
 [Install]
 WantedBy=multi-user.target
 EOF
+cat > /etc/systemd/system/navdrosdick-bridge.service <<EOF
+[Unit]
+Description=navDrosdick USB bridge (scanners plugged into the Pi)
+After=navdrosdick.service
+
+[Service]
+User=$RUN_USER
+SupplementaryGroups=dialout
+ExecStart=/usr/bin/python3 $APP/serial_bridge.py http://localhost:80
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+usermod -aG dialout "$RUN_USER" || true
 systemctl daemon-reload
-systemctl enable navdrosdick
-systemctl restart navdrosdick
+systemctl enable navdrosdick navdrosdick-bridge
+systemctl restart navdrosdick navdrosdick-bridge
 
 echo "==> WiFi access point profile '$AP_SSID'"
 raspi-config nonint do_wifi_country "$(raspi-config nonint get_wifi_country 2>/dev/null || echo US)" || true
@@ -67,6 +92,9 @@ nmcli con add type wifi ifname wlan0 con-name navdrosdick-ap autoconnect no ssid
 # let phones reach the site at http://nav.drosdick as well as http://10.42.0.1
 mkdir -p /etc/NetworkManager/dnsmasq-shared.d
 echo "address=/nav.drosdick/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/navdrosdick.conf
+
+echo "==> captive portal (Goal 2): on by default, sudo bash ~/navdrosdick/captive.sh off to undo"
+bash "$SRC/captive.sh" on || true
 
 echo "==> nav-ap-on / nav-ap-off commands"
 cat > /usr/local/bin/nav-ap-on <<'EOF'
@@ -127,7 +155,7 @@ fi
 cat <<EOF
 
 Next:
-  - Test now (same network as this Pi):  http://$(hostname).local/maps
+  - Test now (same network as this Pi):  http://$(hostname).local/maps   (setup: /setup, QR codes: /qr)
   - Switch to demo WiFi:                 sudo nav-ap-on
       then join "$AP_SSID" (password $AP_PASS) and open http://10.42.0.1/maps
   - Back to normal WiFi:                 sudo nav-ap-off

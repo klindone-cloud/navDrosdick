@@ -1,15 +1,31 @@
 {
-  "_comment": "Where each ESP32 scanner is mounted. x/y are map coordinates (same 1600x1000, y-down system as public/data/*.csv; click the map on /maps to get them from the console). id must match NODE_ID in the scanner firmware.",
+  "_comment": "Scanner layout + calibration. Scanners add themselves the first time they report (id = N-xxxx from their MAC); place them on the map and calibrate from /setup on a phone, which writes this file. x/y are map coordinates (1600x1000, y-down, same as the room polygons). txPower on a node overrides the model's for that scanner.",
   "model": {
     "txPower": -59,
-    "pathLossExponent": 2.5
+    "pathLossExponent": 2.5,
+    "pxPerMeter": 13
   },
   "nodes": [
-    { "id": "N1", "name": "Front entrance",    "floor": 1, "x": 350,  "y": 720 },
-    { "id": "N2", "name": "Learning Commons",  "floor": 1, "x": 530,  "y": 460 },
-    { "id": "N3", "name": "Elevator lobby",    "floor": 1, "x": 870,  "y": 600 },
-    { "id": "N4", "name": "East hall (Brain Lab)", "floor": 1, "x": 1130, "y": 598 },
-    { "id": "N5", "name": "East hall end",     "floor": 1, "x": 1420, "y": 598 },
-    { "id": "N6", "name": "North wing",        "floor": 1, "x": 1000, "y": 262 }
+    {
+      "id": "N3",
+      "name": "Bottom of the east hallway",
+      "floor": 1,
+      "x": 780,
+      "y": 597
+    },
+    {
+      "id": "N4",
+      "name": "In front of the elevators",
+      "floor": 1,
+      "x": 778,
+      "y": 535
+    },
+    {
+      "id": "N2",
+      "name": "Just past the restrooms",
+      "floor": 1,
+      "x": 775,
+      "y": 325
+    }
   ]
 }

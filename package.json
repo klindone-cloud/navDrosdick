@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tracker": "node tracking/server/server.mjs",
+    "bridge": "python tracking/bridge/serial_bridge.py",
+    "sim": "node tracking/simulator/simulate.mjs",
+    "snapshot": "node scripts/snapshot.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
