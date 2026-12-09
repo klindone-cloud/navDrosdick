@@ -6,7 +6,6 @@ import L from "leaflet";
 import NavBar from "../components/NavBar";
 import FloorMap, { toLatLng } from "../components/FloorMap";
 import LiveTrackingLayer from "../components/LiveTrackingLayer";
-import LightStrip from "../components/LightStrip";
 import { findRoom } from "../data/building";
 import { directions, doorFor, route, snapToGraph } from "../data/routing";
 import { useBuilding, useRouteGraph } from "../data/useBuilding";
@@ -20,6 +19,43 @@ import "../css/demo.css";
 // Tap it and the route runs from wherever the phone is tracked.
 const RESTROOM = "182";
 const PULSE_MS = 2600;
+const PATH_LOSS_DB = 27; // dB per tenfold distance, indoors (10 x exponent 2.7)
+
+function pointAlong(points, t) {
+    const lens = points.slice(1).map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+    let s = t * lens.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < lens.length; i++) {
+        if (s <= lens[i]) {
+            const f = lens[i] ? s / lens[i] : 0;
+            return { x: points[i][0] + (points[i + 1][0] - points[i][0]) * f, y: points[i][1] + (points[i + 1][1] - points[i][1]) * f };
+        }
+        s -= lens[i];
+    }
+    const last = points.at(-1);
+    return { x: last[0], y: last[1] };
+}
+
+// Smoothing (display only; the zone decision is unchanged). The tracker says
+// which zone you're in; the louder of the two neighbouring scanners says which
+// way you're leaning. Their RSSI difference gives the distance ratio
+// (log-distance model), so the dot slides along the hallway from the zone's
+// spot up to the halfway point toward that neighbour.
+function smoothPosition(graph, nodes, me, anchor) {
+    if (!graph || !anchor || !me?.zone || !me.heardBy?.length) return anchor;
+    const order = nodes.filter((n) => n.placed && n.floor === 1)
+        .map((n, i) => ({ ...n, k: Number.isFinite(n.order) ? n.order : i })).sort((a, b) => a.k - b.k);
+    const i = order.findIndex((n) => n.id === me.zone);
+    const rssiOf = (id) => me.heardBy.find((h) => h.node === id)?.rssi ?? null;
+    const own = rssiOf(me.zone);
+    if (i < 0 || own === null) return anchor;
+    const nb = [order[i - 1], order[i + 1]].filter(Boolean)
+        .map((n) => ({ n, r: rssiOf(n.id) })).filter((c) => c.r !== null).sort((a, b) => b.r - a.r)[0];
+    if (!nb) return anchor;
+    const ratio = Math.pow(10, (own - nb.r) / PATH_LOSS_DB); // distance to neighbour / distance to own
+    const t = Math.min(0.5, 1 / (1 + ratio));
+    const path = route(graph, anchor, { name: "", roomNumber: "", center: [nb.n.x, nb.n.y] })?.points;
+    return path?.length > 1 ? pointAlong(path, t) : anchor;
+}
 
 // moves the dot along the hallway between zone spots instead of through walls
 function useHallwayGlide(graph, target) {
@@ -35,7 +71,7 @@ function useHallwayGlide(graph, target) {
         const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
         const total = lens.reduce((a, b) => a + b, 0);
         if (!total) { shown.current = { ...target }; return; }
-        const dur = Math.min(2000, Math.max(500, total * 4));
+        const dur = Math.min(2000, Math.max(450, total * 4));
         const t0 = performance.now();
         let raf;
         const step = () => {
@@ -116,8 +152,10 @@ export default function NavDemo() {
         const s = snapToGraph(graph, me.x, me.y);
         return s ? { x: s.x, y: s.y } : null;
     }, [me?.x, me?.y, me?.floor, graph]); // eslint-disable-line react-hooks/exhaustive-deps
-    const meShown = useHallwayGlide(graph, meSnapped);
-    const start = meSnapped ?? graph?.start ?? null;
+    const meSmooth = useMemo(() => smoothPosition(graph, live.nodes, me, meSnapped),
+        [graph, live.nodes, me, meSnapped]);
+    const meShown = useHallwayGlide(graph, meSmooth);
+    const start = meSmooth ?? graph?.start ?? null;
 
     const nav = useMemo(() => {
         if (!active || !restroom || !graph || !start) return null;
@@ -162,7 +200,7 @@ export default function NavDemo() {
             <NavBar />
             <main className="demo-page">
                 <div className="demo-map-wrap">
-                    <FloorMap floor={floor} rooms={[restroom]} selectedRoomId={restroom.id}
+                    <FloorMap floor={floor} rooms={[restroom]} selectedRoomId={restroom.id} roomClassName="demo-room"
                               onRoomClick={() => setActive(true)} className="indoor-map demo-map">
                         <FitArea floor={floor} points={area} />
                         {!active && door && (
@@ -191,7 +229,6 @@ export default function NavDemo() {
                         {active && <button type="button" onClick={() => setActive(false)} aria-label="End directions">×</button>}
                     </div>
                 </div>
-                {active && <LightStrip lights={live.lights} compact />}
             </main>
         </>
     );

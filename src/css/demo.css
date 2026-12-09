@@ -58,8 +58,8 @@
   text-align: center;
 }
 
-.demo-page .nv-strip {
-  margin-top: 10px;
+.demo-page .leaflet-control-zoom {
+  display: none;
 }
 
 .demo-label {
@@ -68,7 +68,7 @@
 }
 
 /* the restroom is the only room drawn: make it obvious and tappable */
-.demo-page .leaflet-interactive {
+.demo-room {
   animation: demo-glow 1.6s ease-in-out infinite;
 }
 
