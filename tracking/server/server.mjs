@@ -12,8 +12,19 @@
 //   GET    /api/info          -> this machine's addresses (for the QR code page)
 //   POST   /api/nav           <- a phone started/stopped directions {tag, room, roomName, route}
 //                                (shown on /live so advisors see the route too)
+//   GET    /api/whoami        -> this phone's tag (PHONE-xxxx), from its Wi-Fi MAC
+//   GET    /api/ping          -> 204; phones call it a few times a second so the
+//                                scanners always have Wi-Fi packets to measure
+//   GET    /api/phones        -> phones + MACs the scanners hear (debugging)
+//   POST   /api/lights/hello  <- the ESP32 light controller checks in {id, ip, leds}
+//   POST   /api/lights/send   <- send it a command {cmd: "route 1" | "zone 2" | "arrived" | "clear"}
+//   GET    /api/lights        -> controller + current light pattern
+//   /api/test/...             -> trial logger for the /test page (see demo.mjs)
 //   GET    /*                 -> the built website (dist/), so phones on the Pi's
 //                                WiFi can open http://10.42.0.1
+//
+// Tracking mode: model.tracking = "zones" (default, final-demo Goal 1: the
+// loudest scanner wins) or "hallway" (the continuous hallway filter).
 //
 // New scanners are added to nodes.json automatically the first time they
 // report; place them on the map from /setup. Set ADMIN_KEY to require a key
@@ -25,6 +36,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createTracker } from "./positioning.mjs";
+import { createZoneTracker } from "./zones.mjs";
+import { createPhones, createLights, createTests } from "./demo.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
@@ -38,7 +51,31 @@ const NODE_ID_RE = /^[A-Za-z0-9_-]{1,24}$/;
 
 let config = loadConfig();
 const graphs = loadGraphs();
-const tracker = createTracker(() => config, { graphs, getRoute: (tag) => navs.get(tag)?.route ?? null });
+const hallwayTracker = createTracker(() => config, { graphs, getRoute: (tag) => navs.get(tag)?.route ?? null });
+const zoneTracker = createZoneTracker(() => config);
+const zonesOn = () => (config.model?.tracking ?? "zones") !== "hallway";
+// both get every reading, so switching modes live (POST /api/model {tracking}) loses nothing
+const tracker = {
+    addReading: (...a) => { zoneTracker.addReading(...a); hallwayTracker.addReading(...a); },
+    addSample: (...a) => { zoneTracker.addSample(...a); hallwayTracker.addSample(...a); },
+    markNodeSeen: (...a) => { zoneTracker.markNodeSeen(...a); hallwayTracker.markNodeSeen(...a); },
+    forgetNode: (...a) => { zoneTracker.forgetNode(...a); hallwayTracker.forgetNode(...a); },
+    getSamples: (...a) => hallwayTracker.getSamples(...a),
+    snapshot: (...a) => (zonesOn() ? zoneTracker : hallwayTracker).snapshot(...a),
+};
+const phones = createPhones();
+const tests = createTests(process.env.TESTS_FILE ?? path.join(path.dirname(NODES_FILE), "tests.json"), () => zoneTracker);
+const lights = createLights((r) => tests.lights(r));
+
+// 1-based position of a tag's zone in walking order (nodes.json order), for the lights
+function zoneIndexOf(tag) {
+    const z = zoneTracker.zoneOf(tag);
+    if (!z) return null;
+    const placed = config.nodes.filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y))
+        .map((n, i) => ({ id: n.id, k: Number.isFinite(n.order) ? n.order : i })).sort((a, b) => a.k - b.k);
+    const i = placed.findIndex((n) => n.id === z);
+    return i < 0 ? null : i + 1;
+}
 const clients = new Set();
 const navs = new Map(); // tag -> {tag, room, roomName, t}
 const NAV_TTL_MS = 30 * 1000; // phones re-send every 10 s while navigating
@@ -48,6 +85,8 @@ function snapshot() {
     const now = Date.now();
     for (const [tag, nav] of navs) if (now - nav.t > NAV_TTL_MS) navs.delete(tag);
     snap.navs = [...navs.values()];
+    snap.tracking = zonesOn() ? "zones" : "hallway";
+    snap.lights = lights.info();
     return snap;
 }
 
@@ -158,7 +197,11 @@ function handleReadings(msg) {
         if (typeof r.tag !== "string" || !Number.isFinite(rssi) || rssi > 0 || rssi < -120) continue;
         // another node's beacon: keep for calibration, don't track it as a tag
         if (r.tag.startsWith("NAVNODE-")) tracker.addSample(r.tag.slice(0, 32), nodeId, rssi);
-        else tracker.addReading(nodeId, r.tag.slice(0, 32), rssi);
+        else if (r.tag.startsWith("MAC:")) {
+            // Wi-Fi sniffing scanner: only phones that opened the site count
+            const tag = phones.tagForReading(nodeId, r.tag, rssi);
+            if (tag) tracker.addReading(nodeId, tag, rssi);
+        } else tracker.addReading(nodeId, r.tag.slice(0, 32), rssi);
         accepted++;
     }
     return { ok: true, accepted };
@@ -168,11 +211,11 @@ function updateNode(nodeId, body) {
     if (!ensureNode(nodeId)) return { ok: false, error: "bad node id" };
     const node = config.nodes.find((n) => n.id === nodeId);
     if (typeof body.name === "string") node.name = body.name.slice(0, 60);
-    for (const key of ["x", "y", "floor", "txPower"]) {
+    for (const key of ["x", "y", "floor", "txPower", "order"]) {
         if (!(key in body)) continue;
         const v = num(body[key]);
         if (v !== null && !Number.isFinite(v)) return { ok: false, error: `${key} must be a number` };
-        if (v === null && key === "txPower") delete node.txPower;
+        if (v === null && (key === "txPower" || key === "order")) delete node[key];
         else node[key] = v === null ? null : Math.round(v * 10) / 10;
     }
     saveConfig();
@@ -182,7 +225,12 @@ function updateNode(nodeId, body) {
 function updateModel(body) {
     const limits = { txPower: [-100, -20], pathLossExponent: [1, 6], pxPerMeter: [1, 200],
                      rssiSmoothing: [0.05, 1], posSmoothing: [0.05, 1], maxNodes: [1, 8], maxSpeed: [0.5, 10],
-                     hallways: [0, 1], rssiSigma: [1, 20], walkSpeed: [0.3, 5], momentum: [0, 1], switchRatio: [1, 10], routePrior: [0, 1], velMemory: [0.3, 10], avgRadius: [0.5, 30] };
+                     hallways: [0, 1], rssiSigma: [1, 20], walkSpeed: [0.3, 5], momentum: [0, 1], switchRatio: [1, 10], routePrior: [0, 1], velMemory: [0.3, 10], avgRadius: [0.5, 30],
+                     zoneWindowMs: [200, 5000], zoneHystDb: [0, 20], zoneDwellMs: [0, 5000], zoneLostMs: [500, 10000], zoneSkipFactor: [1, 10] };
+    if ("tracking" in body) {
+        if (body.tracking !== "zones" && body.tracking !== "hallway") return { ok: false, error: "tracking must be zones or hallway" };
+        config.model.tracking = body.tracking;
+    }
     for (const [key, [lo, hi]] of Object.entries(limits)) {
         if (!(key in body)) continue;
         const v = Number(body[key]);
@@ -233,6 +281,27 @@ function serveStatic(req, res) {
         "Cache-Control": file.includes(`${path.sep}assets${path.sep}`) ? "max-age=31536000, immutable" : "no-cache",
     });
     fs.createReadStream(file).pipe(res);
+}
+
+// ---------- captive portal (Goal 2) ----------
+// With the Pi's DNS answering every name with 10.42.0.1 (sudo nav-captive-on),
+// an iPhone that joins navDrosdick asks captive.apple.com/hotspot-detect.html,
+// gets this page instead of "Success", and opens the sign-in sheet, which goes
+// straight to the directions. Any other unknown host name lands here too.
+const GO_URL = process.env.GO_URL ?? "http://10.42.0.1/go";
+const OWN_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\]|localhost|nav\.drosdick|.*\.local)$/i;
+function isCaptiveProbe(req, pathname) {
+    const host = String(req.headers.host ?? "").replace(/:\d+$/, "");
+    if (["/hotspot-detect.html", "/library/test/success.html", "/generate_204", "/gen_204", "/ncsi.txt", "/connecttest.txt"].includes(pathname)) return true;
+    return Boolean(host) && !OWN_HOST.test(host) && host.toLowerCase() !== os.hostname().toLowerCase();
+}
+function serveCaptive(res) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navigating Drosdick</title><meta http-equiv="refresh" content="0; url=${GO_URL}"></head>
+<body style="font-family:-apple-system,sans-serif;text-align:center;padding:40px">
+<h1>Navigating Drosdick</h1><p><a href="${GO_URL}" style="font-size:22px">Open directions</a></p>
+<script>location.replace(${JSON.stringify(GO_URL)})</script></body></html>`);
 }
 
 // ---------- server ----------
@@ -287,10 +356,49 @@ const server = http.createServer(async (req, res) => {
             const route = Array.isArray(body.route) && body.route.length <= 400 &&
                 body.route.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
                 ? body.route.map(([x, y]) => [Math.round(x), Math.round(y)]) : null;
-            if (body.room) navs.set(tag, { tag, room: String(body.room).slice(0, 40),
-                                           roomName: String(body.roomName ?? "").slice(0, 80), route, t: Date.now() });
+            const room = String(body.room ?? "").slice(0, 40);
+            const prev = navs.get(tag);
+            if (body.room) navs.set(tag, { tag, room, roomNumber: String(body.roomNumber ?? "").slice(0, 20),
+                                           roomName: String(body.roomName ?? "").slice(0, 80), route, t: Date.now(),
+                                           started: prev?.room === room ? prev.started : Date.now() });
             else navs.delete(tag);
             return sendJson(res, 200, { ok: true });
+        }
+
+        if (pathname === "/api/ping") {
+            res.writeHead(204, { "Cache-Control": "no-store", ...CORS });
+            return res.end();
+        }
+        if (pathname === "/api/whoami") return sendJson(res, 200, phones.whoami(req.socket.remoteAddress));
+        if (pathname === "/api/phones" && req.method === "GET") return sendJson(res, 200, phones.list());
+        if (pathname === "/api/phones" && req.method === "POST") {
+            // claim a MAC by hand (e.g. a laptop test, where whoami can't see the ARP table)
+            const body = await readJson(req);
+            const r = phones.register(body.mac);
+            return sendJson(res, r ? 200 : 400, r ? { ok: true, ...r } : { ok: false, error: "bad mac" });
+        }
+        if (pathname === "/api/lights" && req.method === "GET") return sendJson(res, 200, lights.info());
+        if (pathname === "/api/lights/hello" && req.method === "POST") {
+            return sendJson(res, 200, lights.hello(await readJson(req), req.socket.remoteAddress));
+        }
+        if (pathname === "/api/lights/send" && req.method === "POST") {
+            const body = await readJson(req);
+            const cmd = String(body.cmd ?? "");
+            if (!/^(route \d+|zone \d+|arrived|clear)$/.test(cmd)) return sendJson(res, 400, { ok: false, error: "bad command" });
+            return sendJson(res, 200, await lights.send(cmd, body.source === "test" ? "test" : "manual"));
+        }
+        if (pathname === "/api/test/report") return sendJson(res, 200, tests.report());
+        if (pathname === "/api/test/csv") {
+            res.writeHead(200, { "Content-Type": "text/csv", "Content-Disposition": "attachment; filename=navdrosdick-trials.csv", ...CORS });
+            return res.end(tests.csv());
+        }
+        if (pathname.startsWith("/api/test/") && req.method === "POST") {
+            const body = await readJson(req);
+            const kind = pathname.slice("/api/test/".length);
+            const r = kind === "stand" ? tests.stand(body) : kind === "cross" ? tests.cross(body)
+                : kind === "onboard" ? tests.onboard(body) : kind === "clear" ? tests.clear(body.kind)
+                : kind === "remove" ? tests.remove(body.id) : { ok: false, error: "unknown test" };
+            return sendJson(res, r.ok ? 200 : 400, r);
         }
 
         const nodeMatch = pathname.match(/^\/api\/nodes\/([^/]+)$/);
@@ -314,12 +422,20 @@ const server = http.createServer(async (req, res) => {
             return sendJson(res, result.ok ? 200 : 400, result);
         }
         if (pathname.startsWith("/api/")) return sendJson(res, 404, { ok: false, error: "not found" });
+        if (isCaptiveProbe(req, pathname)) return serveCaptive(res);
 
         return serveStatic(req, res);
     } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
     }
 });
+
+// the light controller follows whoever navigates to a lit destination
+setInterval(() => {
+    const now = Date.now();
+    for (const [tag, nav] of navs) if (now - nav.t > NAV_TTL_MS) navs.delete(tag);
+    lights.follow(navs, zoneIndexOf, config.nodes.filter((n) => Number.isFinite(n.x) && Number.isFinite(n.y)).length || 4);
+}, 250);
 
 // push the latest positions to every open map twice a second
 setInterval(() => {

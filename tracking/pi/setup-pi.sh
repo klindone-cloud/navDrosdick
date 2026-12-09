@@ -93,6 +93,9 @@ nmcli con add type wifi ifname wlan0 con-name navdrosdick-ap autoconnect no ssid
 mkdir -p /etc/NetworkManager/dnsmasq-shared.d
 echo "address=/nav.drosdick/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/navdrosdick.conf
 
+echo "==> captive portal (Goal 2): on by default, sudo bash ~/navdrosdick/captive.sh off to undo"
+bash "$SRC/captive.sh" on || true
+
 echo "==> nav-ap-on / nav-ap-off commands"
 cat > /usr/local/bin/nav-ap-on <<'EOF'
 #!/bin/sh

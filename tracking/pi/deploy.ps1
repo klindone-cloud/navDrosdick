@@ -28,10 +28,12 @@ Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory "$stage\server", "$stage\bridge" | Out-Null
 Copy-Item "tracking\server\*.mjs", "tracking\server\nodes.json" "$stage\server"
 Copy-Item "tracking\bridge\serial_bridge.py" "$stage\bridge"
-Copy-Item "tracking\pi\setup-pi.sh" $stage
+Copy-Item "tracking\pi\setup-pi.sh", "tracking\pi\captive.sh" $stage
 Copy-Item "dist" "$stage\dist" -Recurse
 # Windows line endings break bash scripts
-(Get-Content "$stage\setup-pi.sh" -Raw).Replace("`r`n", "`n") | Set-Content "$stage\setup-pi.sh" -NoNewline
+foreach ($f in "setup-pi.sh", "captive.sh") {
+    (Get-Content "$stage\$f" -Raw).Replace("`r`n", "`n") | Set-Content "$stage\$f" -NoNewline
+}
 
 $target = "$User@$PiHost"
 
@@ -47,7 +49,7 @@ set -e
 APP=/opt/navdrosdick
 cp /tmp/navdeploy/server/*.mjs /tmp/navdeploy/bridge/serial_bridge.py "$APP"/
 rm -rf "$APP/dist.new" && cp -r /tmp/navdeploy/dist "$APP/dist.new" && rm -rf "$APP/dist" && mv "$APP/dist.new" "$APP/dist"
-pkill -u "$USER" -f "node $APP/server.mjs" || true
+pkill -f server[.]mjs || true
 for i in $(seq 1 20); do sleep 0.5; curl -fs -m 2 localhost/api/info >/dev/null && { echo "server restarted"; exit 0; }; done
 echo "WARNING: server did not come back; check: journalctl -u navdrosdick -n 50"; exit 1
 '@

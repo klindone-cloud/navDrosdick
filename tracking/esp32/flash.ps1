@@ -3,9 +3,12 @@
 #
 #   .\tracking\esp32\flash.ps1                    # scanner firmware, first ESP32 found
 #   .\tracking\esp32\flash.ps1 -Sketch tag        # make this board a NAVTAG
+#   .\tracking\esp32\flash.ps1 -Sketch lights     # Wi-Fi light controller (Goal 3)
+#   .\tracking\esp32\flash.ps1 -CompileOnly       # just check it builds, no board needed
 #   .\tracking\esp32\flash.ps1 -Port COM5 -Board esp32:esp32:esp32   # classic ESP32
 param(
-    [ValidateSet("scanner", "tag")] [string]$Sketch = "scanner",
+    [ValidateSet("scanner", "tag", "lights")] [string]$Sketch = "scanner",
+    [switch]$CompileOnly,
     [string]$Port = "",
     [string]$Board = "esp32:esp32:esp32c3:CDCOnBoot=cdc"
 )
@@ -14,7 +17,7 @@ $cli = (Get-Command arduino-cli -ErrorAction SilentlyContinue).Source
 if (-not $cli) { $cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" }
 if (-not (Test-Path $cli)) { throw "arduino-cli not found; install Arduino IDE 2" }
 
-if (-not $Port) {
+if (-not $Port -and -not $CompileOnly) {
     $Port = (& $cli board list --format json | ConvertFrom-Json).detected_ports |
         Where-Object { $_.port.properties.vid -in @("0x303A", "0x10C4", "0x1A86") } |
         Select-Object -First 1 -ExpandProperty port | Select-Object -ExpandProperty address
@@ -30,6 +33,7 @@ $out = Join-Path $env:TEMP "navdrosdick-$Sketch-build"
 Write-Host "==> $Sketch -> $Port ($fqbn)" -ForegroundColor Cyan
 & $cli compile --fqbn $fqbn --output-dir $out $dir
 if ($LASTEXITCODE -ne 0) { throw "compile failed" }
+if ($CompileOnly) { Write-Host "compiled OK" -ForegroundColor Green; return }
 & $cli upload -p $Port --fqbn $fqbn --input-dir $out $dir
 if ($LASTEXITCODE -ne 0) {
     # a blank/boot-looping board often misses the first attempt

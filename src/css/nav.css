@@ -666,3 +666,58 @@
   gap: 6px;
   font-size: 0.9rem;
 }
+
+/* on-screen hallway light strip (LightStrip.jsx) */
+.nv-strip { margin-top: 10px; }
+.nv-strip-leds {
+  display: flex;
+  gap: 2px;
+  padding: 8px;
+  background: #020617;
+  border-radius: 10px;
+}
+.nv-strip-leds span {
+  flex: 1;
+  height: 12px;
+  border-radius: 6px;
+  transition: background 60ms linear;
+}
+.nv-strip-zones {
+  display: flex;
+  justify-content: space-around;
+  font-size: 0.7rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+.nv-strip.compact .nv-strip-leds span { height: 8px; }
+
+/* one-tap restroom button on /maps */
+.nv-quick {
+  display: block;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 14px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
+}
+
+/* zone highlight + travelling pulse on the route */
+.nv-zone-glow { animation: nv-glow 1.6s ease-in-out infinite; }
+@keyframes nv-glow { 50% { opacity: 0.35; } }
+
+/* /test page */
+.nv-test table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.nv-test th, .nv-test td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #e2e8f0; }
+.nv-test .pass { color: #15803d; font-weight: 700; }
+.nv-test .fail { color: #b91c1c; font-weight: 700; }
+.nv-test .nv-zone-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+.nv-test .nv-zone-buttons button { padding: 16px 4px; font: inherit; font-weight: 700; border-radius: 10px; border: 2px solid #cbd5e1; background: #fff; }
+.nv-test .nv-zone-buttons button.current { border-color: #2563eb; background: #eff6ff; }
+.nv-test .nv-big-zone { font-size: 2rem; font-weight: 800; color: #1d4ed8; margin: 4px 0; }
+.nv-test kbd { padding: 1px 6px; border: 1px solid #cbd5e1; border-radius: 4px; background: #f8fafc; }

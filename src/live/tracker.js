@@ -43,3 +43,17 @@ export function setMyTag(id) {
     if (id) localStorage.setItem(TAG_STORE, id);
     else localStorage.removeItem(TAG_STORE);
 }
+
+// On the Pi's Wi-Fi the phone itself is tracked (scanners in "mode wifi"
+// measure its own packets). The server finds this phone's MAC from its IP and
+// hands back its tag, PHONE-xxxx. Off the Pi's network this just fails quietly.
+export async function identifyPhone() {
+    try {
+        const r = await api("whoami");
+        if (r.ok && r.tag) {
+            setMyTag(r.tag);
+            return r.tag;
+        }
+    } catch { /* not on the Pi's network */ }
+    return null;
+}
