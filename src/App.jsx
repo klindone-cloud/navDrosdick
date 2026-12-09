@@ -7,7 +7,8 @@ import Maps from "./pages/Maps";
 import LightTest from "./pages/LightTest";
 import Live from "./pages/Live";
 import Setup from "./pages/Setup";
-import Demo from "./pages/Demo";
+import Checklist from "./pages/Demo";
+import NavDemo from "./pages/NavDemo";
 import BleTest from "./pages/BleTest";
 import Go from "./pages/Go";
 import Test from "./pages/Test";
@@ -26,7 +27,8 @@ function App() {
                 <Route path="/lights" element={<LightTest />} />
                 <Route path="/live" element={<Live />} />
                 <Route path="/setup" element={<Setup />} />
-                <Route path="/demo" element={<Demo />} />
+                <Route path="/demo" element={<NavDemo />} />
+                <Route path="/checklist" element={<Checklist />} />
                 <Route path="/bletest" element={<BleTest />} />
                 <Route path="/go" element={<Go />} />
                 <Route path="/test" element={<Test />} />

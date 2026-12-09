@@ -1,10 +1,8 @@
 import { Navigate, useSearchParams } from "react-router-dom";
-import { RESTROOM } from "./Maps";
 
-// The QR code / captive-portal landing page: straight into directions to the
-// first-floor restroom (or ?to=<room number>).
+// QR code / captive portal landing: straight into the demo directions
 export default function Go() {
     const [params] = useSearchParams();
-    const to = params.get("to") || RESTROOM;
-    return <Navigate to={`/maps?room=${encodeURIComponent(to)}&go`} replace />;
+    const to = params.get("to");
+    return <Navigate to={`/demo?go${to ? `&to=${encodeURIComponent(to)}` : ""}`} replace />;
 }
