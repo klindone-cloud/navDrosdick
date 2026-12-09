@@ -22,10 +22,8 @@
   font-weight: 700;
 }
 
-.demo-banner span {
+.demo-banner button {
   margin-left: auto;
-  color: #475569;
-  white-space: nowrap;
 }
 
 .demo-banner button {
