@@ -11,13 +11,23 @@ import { route } from "../data/routing";
 import { useBuilding, useRouteGraph } from "../data/useBuilding";
 import useLiveTracking from "../live/useLiveTracking";
 import { SAMPLE_SECONDS, measure, saveDistance, saveOneMeter } from "../live/calibrate";
+import { api } from "../live/tracker";
 
 import "../css/maps.css";
 import "../css/nav.css";
 
-const DEMO_ROOM = "105";      // Multispace Lab: the presentation route ends here
 const DEMO_LEVEL = 1;
-const PI_OFFSET = [-60, 0];   // where the Pi is drawn, next to the middle scanner (map px)
+// the presentation ends at the east restrooms (a scanner is mounted right by them)
+const DEMO_ROOMS = ["182", "181"];
+const ROOM_KEY = "navDemoRoom";
+// where the 3 scanners are mounted in Drosdick (map px), in walking order
+const SPOTS = [
+    { name: "Entrance hall, atrium corner", hint: "where the entrance hallway meets the main hall, at the atrium's bottom-left corner", x: 390, y: 600 },
+    { name: "Main hall by the atrium", hint: "in the hallway beside the atrium, sitting on the Pi", x: 600, y: 597, pi: true },
+    { name: "By the restrooms (181/182)", hint: "in the east corridor right next to the restroom doors", x: 775, y: 410 },
+];
+const SPOT_PX = 15;           // a scanner within this of a spot counts as mounted there
+const PI_OFFSET = [0, 22];    // where the Pi is drawn relative to its scanner (map px)
 const FAR_M = 5;
 const CALIBRATED_KEY = "navDemoCalibrated";
 
@@ -56,6 +66,8 @@ function Demo() {
     const [farM, setFarM] = useState(String(FAR_M));
     const [calId, setCalId] = useState("");  // scanner locked in once calibration starts
     const [calibrated, setCalibrated] = useState(() => localStorage.getItem(CALIBRATED_KEY) ?? "");
+    const [roomKey, setRoomKey] = useState(() => localStorage.getItem(ROOM_KEY) || DEMO_ROOMS[0]);
+    const [spotMsg, setSpotMsg] = useState("");
 
     useEffect(() => {
         if (!busy) return;
@@ -66,15 +78,16 @@ function Demo() {
 
     const floor = data?.floors.find((f) => f.level === DEMO_LEVEL) ?? null;
     const floorRooms = useMemo(() => (data?.rooms ?? []).filter((r) => r.level === DEMO_LEVEL), [data]);
-    const room = useMemo(() => (data ? findRoom(data.rooms, DEMO_ROOM) : null), [data]);
+    const demoRooms = useMemo(() => (data ? DEMO_ROOMS.map((k) => findRoom(data.rooms, k)).filter(Boolean) : []), [data]);
+    const room = demoRooms.find((r) => r.roomNumber === roomKey) ?? demoRooms[0] ?? null;
     const preview = useMemo(() => (graph && room && graph.start ? route(graph, graph.start, room) : null), [graph, room]);
 
-    // scanners numbered in walking order (nearest the entrance first)
-    const start = graph?.start ?? { x: 0, y: 0 };
-    const scanners = live.nodes.filter((n) => n.placed && n.floor === DEMO_LEVEL)
-        .sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y));
+    // which scanner is mounted at each spot
+    const at = (spot) => live.nodes.find((n) => n.placed && n.floor === DEMO_LEVEL && Math.hypot(n.x - spot.x, n.y - spot.y) <= SPOT_PX) ?? null;
+    const spots = SPOTS.map((sp) => ({ ...sp, node: at(sp) }));
+    const scanners = spots.map((sp) => sp.node).filter(Boolean);
     const online = scanners.filter((n) => n.online);
-    const middle = scanners[Math.floor((scanners.length - 1) / 2)] ?? null;
+    const elsewhere = live.nodes.filter((n) => !scanners.includes(n));
 
     const tag = [...live.tags].sort((a, b) => b.heardBy.length - a.heardBy.length)[0] ?? null;
     const heard = tag?.heardBy ?? [];
@@ -88,12 +101,32 @@ function Demo() {
 
     const steps = {
         wifi: live.status === "live",
-        scanners: scanners.length > 0 && online.length === scanners.length,
+        scanners: spots.every((sp) => sp.node?.online),
         tag: heard.length >= 2,
         calibrate: Boolean(calibrated),
         walk: Boolean(placedTag),
     };
     const ready = steps.wifi && steps.scanners && steps.tag && steps.walk;
+
+    // "the tag is touching the scanner at this spot": the scanner hearing it loudest is the one there
+    async function assign(spot) {
+        if (!strongest) return;
+        if (strongest.rssi < -65) return setSpotMsg(`Loudest is ${strongest.node} at only ${strongest.rssi} dBm: hold the tag right against the scanner and try again.`);
+        const others = live.nodes.filter((n) => n.id !== strongest.node && n.placed && Math.hypot(n.x - spot.x, n.y - spot.y) <= SPOT_PX);
+        try {
+            await api(`nodes/${encodeURIComponent(strongest.node)}`, { method: "POST", body: { x: spot.x, y: spot.y, floor: DEMO_LEVEL, name: spot.name } });
+            // whatever was marked at this spot before isn't there: take it off the map until it's assigned
+            await Promise.all(others.map((n) => api(`nodes/${encodeURIComponent(n.id)}`, { method: "POST", body: { x: null, y: null } })));
+            setSpotMsg(`${strongest.node} is the scanner at "${spot.name}" (${strongest.rssi} dBm).`);
+        } catch (err) {
+            setSpotMsg(`Didn't save: ${err.message}`);
+        }
+    }
+
+    function chooseRoom(key) {
+        localStorage.setItem(ROOM_KEY, key);
+        setRoomKey(key);
+    }
 
     async function calibrate(kind) {
         if (!tag || !calNode) return;
@@ -149,57 +182,66 @@ function Demo() {
                                 <Polyline positions={preview.points.map(([x, y]) => toLatLng(floor, x, y))}
                                           pathOptions={{ color: "#2563eb", weight: 5, opacity: 0.45, dashArray: "8 8" }} interactive={false} />
                             )}
-                            {middle && (
-                                <CircleMarker center={toLatLng(floor, middle.x + PI_OFFSET[0], middle.y + PI_OFFSET[1])} radius={9}
+                            {spots.filter((sp) => sp.pi).map((sp) => (
+                                <CircleMarker key="pi" center={toLatLng(floor, sp.x + PI_OFFSET[0], sp.y + PI_OFFSET[1])} radius={8}
                                               pathOptions={{ color: "#fff", weight: 3, fillColor: "#7c3aed", fillOpacity: 1 }}>
-                                    <Tooltip permanent direction="left" offset={[-8, 0]}>Pi</Tooltip>
+                                    <Tooltip permanent direction="bottom" offset={[0, 8]}>Pi</Tooltip>
                                 </CircleMarker>
-                            )}
-                            {scanners.map((n, i) => (
-                                <CircleMarker key={n.id} center={toLatLng(floor, n.x, n.y)} radius={11}
-                                              pathOptions={{ color: "#fff", weight: 3, fillColor: n.online ? "#16a34a" : "#dc2626", fillOpacity: 1 }}>
+                            ))}
+                            {spots.map((sp, i) => (
+                                <CircleMarker key={sp.name} center={toLatLng(floor, sp.x, sp.y)} radius={11}
+                                              pathOptions={{ color: "#fff", weight: 3, fillOpacity: 1,
+                                                             fillColor: sp.node?.online ? "#16a34a" : sp.node ? "#dc2626" : "#94a3b8" }}>
                                     <Tooltip permanent direction="top" offset={[0, -10]}>{i + 1}</Tooltip>
                                 </CircleMarker>
                             ))}
                             <LiveTrackingLayer live={live} floor={floor} showNodes={false} />
-                            <FitRoute floor={floor} points={preview?.points} />
+                            <FitRoute floor={floor} points={preview ? [...preview.points, ...SPOTS.map((sp) => [sp.x, sp.y])] : null} />
                         </FloorMap>
                         <p className="nv-sub nv-map-key">
-                            <b className="k-scan">●</b> scanner (green = online) · <b className="k-pi">●</b> Pi · dashed line = demo route to 105 · blue dot = the tag
+                            <b className="k-scan">●</b> scanner (green = online, red = offline, grey = not assigned) · <b className="k-pi">●</b> Pi · dashed line = demo route · blue dot = the tag
                         </p>
                     </div>
                 )}
 
                 <Step done={steps.wifi} n={1} title="Pi on, phone on its WiFi">
-                    <p>Plug the Pi in at the purple <b>Pi</b> spot (any outlet near scanner {middle ? scanners.indexOf(middle) + 1 : 2}).
+                    <p>Plug the Pi in at the purple <b>Pi</b> spot (under scanner 2).
                         About a minute later its network appears. On your phone join <b>navDrosdick</b>, password <b>drosdick</b>,
                         and open <b>10.42.0.1/demo</b>. If the phone says "No internet", that's expected: stay connected.</p>
                 </Step>
 
                 <Step done={steps.scanners} n={2} title="Mount the scanners">
-                    <p className="nv-sub">Chest height, on the wall or a door frame, not behind metal. Each needs USB power. They join the Pi's WiFi by themselves within a minute.</p>
+                    <p className="nv-sub">Chest height if you can, not behind metal, each on USB power. They join the Pi's WiFi by themselves within a minute.
+                        To tell the map which board is where: hold the tag <b>against</b> a scanner and tap <b>"Tag's here"</b> on its spot.</p>
                     <ul className="nv-demo-list">
-                        {scanners.map((n, i) => {
-                            const h = heard.find((x) => x.node === n.id);
+                        {spots.map((sp, i) => {
+                            const n = sp.node;
+                            const h = n && heard.find((x) => x.node === n.id);
                             return (
-                                <li key={n.id}>
+                                <li key={sp.name}>
                                     <span className="nv-step-n small">{i + 1}</span>
-                                    <span><b>{n.name || n.id}</b> <small>({n.id})</small></span>
-                                    <span className={`nv-pill ${n.online ? "ok" : "bad"}`}>
-                                        {n.online ? (h ? `online · ${h.rssi} dBm` : "online") : "offline"}
+                                    <span><b>{sp.name}</b> <small>{n ? `(${n.id})` : "· not assigned"}</small><br /><small>{sp.hint}</small></span>
+                                    <span className="nv-spot-side">
+                                        <span className={`nv-pill ${n?.online ? "ok" : "bad"}`}>
+                                            {!n ? "?" : n.online ? (h ? `online · ${h.rssi} dBm` : "online") : "offline"}
+                                        </span>
+                                        <button type="button" className="nv-btn small" disabled={!strongest} onClick={() => assign(sp)}>Tag's here</button>
                                     </span>
                                 </li>
                             );
                         })}
-                        {scanners.length === 0 && <li>No scanners placed yet: use <Link to="/setup">Setup</Link>.</li>}
                     </ul>
+                    {elsewhere.length > 0 && (
+                        <p className="nv-sub">Not assigned to a spot: {elsewhere.map((n) => `${n.id} (${n.online ? "online" : "offline"})`).join(", ")}</p>
+                    )}
+                    {spotMsg && <p className="nv-banner">{spotMsg}</p>}
                 </Step>
 
                 <Step done={steps.tag} n={3} title="Turn on the tag">
                     <p>Power the tag board (USB power bank) and keep it in your pocket or hand. {tag
                         ? <>It's <b>{tag.id}</b>, heard by {heard.length} scanner{heard.length === 1 ? "" : "s"}.</>
                         : "Waiting to hear it..."}</p>
-                    {tag && heard.length < 2 && <p className="nv-sub">It needs at least 2 scanners hearing it; walk toward the middle scanner.</p>}
+                    {tag && heard.length < 2 && <p className="nv-sub">It needs at least 2 scanners hearing it; walk toward scanner 2.</p>}
                 </Step>
 
                 <Step done={steps.calibrate} n={4} title="Calibrate (1 minute)">
@@ -228,17 +270,26 @@ function Demo() {
                 </Step>
 
                 <Step done={steps.walk} n={5} title="Walk test">
-                    <p>Walk from the entrance toward 105. The blue dot should follow you along the dashed line, a step or two behind.</p>
+                    <p>Walk from the entrance toward the restrooms. The blue dot should follow you along the dashed line, a step or two behind.</p>
                     <p className="nv-sub">{placedTag ? `Right now: closest to ${nearest?.name || nearest?.id || "?"}.` : "No position yet."}</p>
                 </Step>
 
+                {demoRooms.length > 1 && (
+                    <div className="nv-row nv-room-pick">
+                        Demo destination:
+                        {demoRooms.map((r) => (
+                            <button key={r.id} type="button" className={`nv-btn small ${r.id === room?.id ? "primary" : ""}`}
+                                    onClick={() => chooseRoom(r.roomNumber)}>{r.name} {r.roomNumber}</button>
+                        ))}
+                    </div>
+                )}
                 {room && (
                     <Link className={`nv-btn ${ready ? "primary" : ""} nv-go`} to={`/maps?room=${encodeURIComponent(room.id)}&go=1`}>
                         Start the demo: directions to {room.name} →
                     </Link>
                 )}
                 <p className="nv-foot">
-                    Go back to the entrance first, then tap Start. · <Link to="/live">Live view</Link> · <Link to="/setup">Setup</Link>
+                    Go back to the start of the route (the entrance, or scanner 1) first, then tap Start. · <Link to="/live">Live view</Link> · <Link to="/setup">Setup</Link>
                 </p>
             </main>
         </>

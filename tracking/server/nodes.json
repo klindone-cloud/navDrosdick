@@ -8,24 +8,24 @@
   "nodes": [
     {
       "id": "N2",
-      "name": "Front entrance",
+      "name": "Entrance hall, atrium corner",
       "floor": 1,
-      "x": 318,
-      "y": 835
+      "x": 390,
+      "y": 600
     },
     {
       "id": "N3",
-      "name": "Main hall, east of atrium",
+      "name": "Main hall by the atrium",
       "floor": 1,
       "x": 600,
       "y": 597
     },
     {
       "id": "N4",
-      "name": "Outside 105",
+      "name": "By the restrooms (181/182)",
       "floor": 1,
-      "x": 975,
-      "y": 597
+      "x": 775,
+      "y": 410
     }
   ]
 }
