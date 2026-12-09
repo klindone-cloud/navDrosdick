@@ -7,7 +7,7 @@ import NavBar from "../components/NavBar";
 import FloorMap, { toLatLng } from "../components/FloorMap";
 import LiveTrackingLayer from "../components/LiveTrackingLayer";
 import { findRoom } from "../data/building";
-import { directions, doorFor, route, snapToGraph } from "../data/routing";
+import { doorFor, route, snapToGraph } from "../data/routing";
 import { useBuilding, useRouteGraph } from "../data/useBuilding";
 import useLiveTracking from "../live/useLiveTracking";
 import { api, getMyTag, identifyPhone } from "../live/tracker";
@@ -162,7 +162,7 @@ export default function NavDemo() {
         const r = route(graph, start, restroom);
         if (!r) return null;
         const meters = r.lengthPx / pxPerMeter;
-        return { ...r, meters, steps: directions(r.points, pxPerMeter, restroom.name) };
+        return { ...r, meters };
     }, [active, restroom, graph, start?.x, start?.y, pxPerMeter]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // arrived = in the zone whose scanner is closest to the door (or within 3 m)
@@ -192,7 +192,6 @@ export default function NavDemo() {
 
     if (!floor || !restroom) return <><NavBar /><p className="demo-msg">Loading map…</p></>;
 
-    const next = nav?.steps[0];
     const shown = { ...restroom, name: "Restroom", roomNumber: "" }; // both restrooms are right there
     const door = graph ? doorFor(graph, restroom) : null;
     const area = graph?.start && door ? [[graph.start.x, graph.start.y], [door.x, door.y], ...restroom.polygon] : null;
@@ -203,9 +202,7 @@ export default function NavDemo() {
                 <div className={`demo-banner ${arrived ? "arrived" : ""}`}>
                     {!active ? "Tap the restroom to get directions"
                         : arrived ? "You've arrived at the restroom"
-                        : nav ? <><b>{next && next.meters > 0 ? `In ${next.meters} m, ` : ""}{next?.text.replace(restroom.name, "the restroom")}</b>
-                                  <span>{Math.max(1, Math.round(nav.meters))} m</span></>
-                        : "Finding your route..."}
+                        : <span className="demo-going">Navigating to {restroom.name}</span>}
                     {active && <button type="button" onClick={() => setActive(false)}>End</button>}
                 </div>
                 <div className="demo-map-wrap">
