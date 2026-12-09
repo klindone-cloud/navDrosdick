@@ -25,7 +25,6 @@ export const images = [
         title: "Green Roofs",
         description: "Lab space in Drosdick Hall stretches beyond the building's walls to include three green roofs, adding to the extensive living laboratory of green stormwater infrastructure already on Villanova's campus. These sites not only help manage the building's stormwater runoff, but also they serve as testbeds for students to gain skills that will place them at the forefront of sustainable stormwater management practices.",
         link: "/maps?room=144",
-        mapNote: "Roof locations are not mapped yet; showing the Environmental Analytical Laboratory as a related research space."
     },
     {
         url: "/images/carousel/graduateSpaces.jpg",
@@ -60,7 +59,6 @@ function CarouselCard({ image }) {
       <div className="carousel-text-content">
         <h2>{image.title}</h2>
         <p style={{ marginBottom: '16px' }}>{image.description}</p>
-        {image.mapNote && <p>{image.mapNote}</p>}
         <Link to={image.link} className="home-map-link">
           View on map
         </Link>
