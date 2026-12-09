@@ -1,0 +1,2904 @@
+{
+ "source": "supabase",
+ "generated": "2026-12-08T04:42:38.868Z",
+ "building": {
+  "id": 1,
+  "name": "Drosdick Hall",
+  "description": "Villanova College of Engineering building"
+ },
+ "floors": [
+  {
+   "id": 1,
+   "name": "Basement Floor",
+   "level": 4,
+   "image_url": "/floors/DrosdickBasementFloor.png",
+   "map_width": 1600,
+   "map_height": 1000,
+   "building_id": 1,
+   "image_width": 1600,
+   "image_height": 1000
+  },
+  {
+   "id": 2,
+   "name": "Ground Floor",
+   "level": 0,
+   "image_url": "/floors/DrosdickGroundFloor.png",
+   "map_width": 1600,
+   "map_height": 1000,
+   "building_id": 1,
+   "image_width": 1600,
+   "image_height": 1000
+  },
+  {
+   "id": 3,
+   "name": "First Floor",
+   "level": 1,
+   "image_url": "/floors/DrosdickFirstFloor.png",
+   "map_width": 1600,
+   "map_height": 1000,
+   "building_id": 1,
+   "image_width": 1600,
+   "image_height": 1000
+  },
+  {
+   "id": 4,
+   "name": "Second Floor",
+   "level": 2,
+   "image_url": "/floors/DrosdickSecondFloor.png",
+   "map_width": 1600,
+   "map_height": 1000,
+   "building_id": 1,
+   "image_width": 1600,
+   "image_height": 1000
+  },
+  {
+   "id": 5,
+   "name": "Third Floor",
+   "level": 3,
+   "image_url": "/floors/DrosdickThirdFloor.png",
+   "map_width": 1600,
+   "map_height": 1000,
+   "building_id": 1,
+   "image_width": 1600,
+   "image_height": 1000
+  }
+ ],
+ "rooms": [
+  {
+   "id": 37,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Environmental Analytical Laboratory",
+   "room_number": "042",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     204,
+     756
+    ],
+    [
+     326,
+     756
+    ],
+    [
+     326,
+     914
+    ],
+    [
+     204,
+     914
+    ],
+    [
+     204,
+     756
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 38,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Environmental Biotechnology",
+   "room_number": "042A",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     326,
+     914
+    ],
+    [
+     326,
+     806
+    ],
+    [
+     383,
+     806
+    ],
+    [
+     383,
+     914
+    ],
+    [
+     326,
+     914
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 39,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Environmental Microbiology",
+   "room_number": "042B",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     383,
+     806
+    ],
+    [
+     438,
+     806
+    ],
+    [
+     438,
+     908
+    ],
+    [
+     383,
+     908
+    ],
+    [
+     383,
+     806
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 40,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Environmental Microbiology and Biotechnology",
+   "room_number": "042C",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     326,
+     759
+    ],
+    [
+     438,
+     759
+    ],
+    [
+     438,
+     806
+    ],
+    [
+     326,
+     806
+    ],
+    [
+     326,
+     759
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 41,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Flynn Team Room",
+   "room_number": "038",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     399,
+     707
+    ],
+    [
+     437,
+     707
+    ],
+    [
+     437,
+     758
+    ],
+    [
+     399,
+     758
+    ],
+    [
+     399,
+     707
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 42,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Classroom",
+   "room_number": "036",
+   "category": "Classroom",
+   "description": "",
+   "polygon": [
+    [
+     437,
+     762
+    ],
+    [
+     580,
+     762
+    ],
+    [
+     580,
+     908
+    ],
+    [
+     437,
+     908
+    ],
+    [
+     437,
+     762
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 43,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Research Lab",
+   "room_number": "026",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     580,
+     705
+    ],
+    [
+     804,
+     705
+    ],
+    [
+     804,
+     905
+    ],
+    [
+     580,
+     905
+    ],
+    [
+     580,
+     705
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 44,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "ME Teaching Lab & Materials Testing",
+   "room_number": "005",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     894,
+     395
+    ],
+    [
+     1050,
+     395
+    ],
+    [
+     1050,
+     654
+    ],
+    [
+     894,
+     654
+    ],
+    [
+     894,
+     395
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 45,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Women's Restroom",
+   "room_number": null,
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     810,
+     490
+    ],
+    [
+     894,
+     490
+    ],
+    [
+     894,
+     544
+    ],
+    [
+     810,
+     544
+    ],
+    [
+     810,
+     490
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 46,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Men's Restroom",
+   "room_number": null,
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     810,
+     406
+    ],
+    [
+     894,
+     406
+    ],
+    [
+     894,
+     462
+    ],
+    [
+     810,
+     462
+    ],
+    [
+     810,
+     406
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 47,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Elevator",
+   "room_number": "1",
+   "category": "Elevator",
+   "description": "",
+   "polygon": [
+    [
+     808,
+     545
+    ],
+    [
+     894,
+     545
+    ],
+    [
+     894,
+     605
+    ],
+    [
+     808,
+     605
+    ],
+    [
+     808,
+     545
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 48,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Elevator",
+   "room_number": "2",
+   "category": "Elevator",
+   "description": "",
+   "polygon": [
+    [
+     809,
+     610
+    ],
+    [
+     834,
+     610
+    ],
+    [
+     834,
+     650
+    ],
+    [
+     809,
+     650
+    ],
+    [
+     809,
+     610
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 49,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Stair 1",
+   "room_number": "1",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     810,
+     350
+    ],
+    [
+     895,
+     350
+    ],
+    [
+     895,
+     400
+    ],
+    [
+     810,
+     400
+    ],
+    [
+     810,
+     350
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 50,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Stair 5",
+   "room_number": "5",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     1130,
+     264
+    ],
+    [
+     1220,
+     264
+    ],
+    [
+     1220,
+     314
+    ],
+    [
+     1130,
+     314
+    ],
+    [
+     1130,
+     264
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 51,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Wood Shop",
+   "room_number": "082",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     638,
+     80
+    ],
+    [
+     728,
+     80
+    ],
+    [
+     728,
+     290
+    ],
+    [
+     638,
+     290
+    ],
+    [
+     638,
+     80
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 52,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Stair 4",
+   "room_number": "4",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     396,
+     134
+    ],
+    [
+     437,
+     134
+    ],
+    [
+     437,
+     258
+    ],
+    [
+     396,
+     258
+    ],
+    [
+     396,
+     134
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 53,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Innovation Lab",
+   "room_number": "090",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     438,
+     130
+    ],
+    [
+     640,
+     130
+    ],
+    [
+     640,
+     303
+    ],
+    [
+     438,
+     303
+    ],
+    [
+     438,
+     130
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 54,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Stair 3",
+   "room_number": "3",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     1498,
+     706
+    ],
+    [
+     1540,
+     706
+    ],
+    [
+     1540,
+     804
+    ],
+    [
+     1498,
+     804
+    ],
+    [
+     1498,
+     706
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 55,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Dionisio Family Lecture Hall",
+   "room_number": "031",
+   "category": "Classroom",
+   "description": "",
+   "polygon": [
+    [
+     414,
+     397
+    ],
+    [
+     648,
+     397
+    ],
+    [
+     648,
+     653
+    ],
+    [
+     414,
+     653
+    ],
+    [
+     414,
+     397
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 56,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Men's Restroom",
+   "room_number": "043",
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     366,
+     569
+    ],
+    [
+     411,
+     569
+    ],
+    [
+     411,
+     656
+    ],
+    [
+     366,
+     656
+    ],
+    [
+     366,
+     569
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 57,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Women's Restroom",
+   "room_number": "045",
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     365,
+     479
+    ],
+    [
+     414,
+     479
+    ],
+    [
+     414,
+     564
+    ],
+    [
+     365,
+     564
+    ],
+    [
+     365,
+     479
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 58,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Stair 6",
+   "room_number": "6",
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     395,
+     342
+    ],
+    [
+     478,
+     342
+    ],
+    [
+     478,
+     393
+    ],
+    [
+     395,
+     393
+    ],
+    [
+     395,
+     342
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 59,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Elevator",
+   "room_number": "3",
+   "category": "Elevator",
+   "description": "",
+   "polygon": [
+    [
+     271,
+     196
+    ],
+    [
+     320,
+     196
+    ],
+    [
+     320,
+     240
+    ],
+    [
+     271,
+     240
+    ],
+    [
+     271,
+     196
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 60,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Davis Team Room",
+   "room_number": "055",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     330,
+     80
+    ],
+    [
+     393,
+     80
+    ],
+    [
+     393,
+     130
+    ],
+    [
+     330,
+     130
+    ],
+    [
+     330,
+     80
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 61,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Fogash Team Room",
+   "room_number": "054",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     272,
+     80
+    ],
+    [
+     331,
+     80
+    ],
+    [
+     331,
+     128
+    ],
+    [
+     272,
+     128
+    ],
+    [
+     272,
+     80
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 62,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Kamedulski Team Room",
+   "room_number": "050",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     201,
+     187
+    ],
+    [
+     270,
+     187
+    ],
+    [
+     270,
+     245
+    ],
+    [
+     201,
+     245
+    ],
+    [
+     201,
+     187
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 63,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Meeting Room",
+   "room_number": null,
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     202,
+     80
+    ],
+    [
+     271,
+     80
+    ],
+    [
+     271,
+     130
+    ],
+    [
+     202,
+     130
+    ],
+    [
+     202,
+     80
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 64,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Unisex Restroom",
+   "room_number": null,
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     401,
+     258
+    ],
+    [
+     436,
+     258
+    ],
+    [
+     436,
+     306
+    ],
+    [
+     401,
+     306
+    ],
+    [
+     401,
+     258
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 65,
+   "floor_id": 2,
+   "source_id": null,
+   "name": "Unisex Restroom",
+   "room_number": null,
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     367,
+     259
+    ],
+    [
+     400,
+     259
+    ],
+    [
+     400,
+     305
+    ],
+    [
+     367,
+     305
+    ],
+    [
+     367,
+     259
+    ]
+   ],
+   "coordinates": []
+  },
+  {
+   "id": 1,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "3D-Printing Room",
+   "room_number": "142A",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     551,
+     205
+    ],
+    [
+     602,
+     205
+    ],
+    [
+     602,
+     249
+    ],
+    [
+     551,
+     249
+    ],
+    [
+     551,
+     205
+    ]
+   ],
+   "coordinates": [
+    [
+     551,
+     205
+    ],
+    [
+     602,
+     205
+    ],
+    [
+     602,
+     249
+    ],
+    [
+     551,
+     249
+    ],
+    [
+     551,
+     205
+    ]
+   ]
+  },
+  {
+   "id": 2,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Aerospace Lab",
+   "room_number": "111",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     1283,
+     454
+    ],
+    [
+     1488,
+     454
+    ],
+    [
+     1488,
+     577
+    ],
+    [
+     1283,
+     577
+    ],
+    [
+     1283,
+     454
+    ]
+   ],
+   "coordinates": [
+    [
+     1283,
+     454
+    ],
+    [
+     1488,
+     454
+    ],
+    [
+     1488,
+     577
+    ],
+    [
+     1283,
+     577
+    ],
+    [
+     1283,
+     454
+    ]
+   ]
+  },
+  {
+   "id": 3,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Board Room",
+   "room_number": "118",
+   "category": "Meeting Room",
+   "description": "",
+   "polygon": [
+    [
+     658,
+     684
+    ],
+    [
+     811,
+     684
+    ],
+    [
+     811,
+     823
+    ],
+    [
+     658,
+     823
+    ],
+    [
+     658,
+     684
+    ]
+   ],
+   "coordinates": [
+    [
+     658,
+     684
+    ],
+    [
+     811,
+     684
+    ],
+    [
+     811,
+     823
+    ],
+    [
+     658,
+     823
+    ],
+    [
+     658,
+     684
+    ]
+   ]
+  },
+  {
+   "id": 4,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Brain Lab",
+   "room_number": "110",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     1051,
+     617
+    ],
+    [
+     1209,
+     617
+    ],
+    [
+     1209,
+     742
+    ],
+    [
+     1051,
+     742
+    ],
+    [
+     1051,
+     617
+    ]
+   ],
+   "coordinates": [
+    [
+     1051,
+     617
+    ],
+    [
+     1209,
+     617
+    ],
+    [
+     1209,
+     742
+    ],
+    [
+     1051,
+     742
+    ],
+    [
+     1051,
+     617
+    ]
+   ]
+  },
+  {
+   "id": 5,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Clark Robotics, Dynamics and Systems Laboratory",
+   "room_number": "150",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     693,
+     38
+    ],
+    [
+     955,
+     38
+    ],
+    [
+     955,
+     218
+    ],
+    [
+     693,
+     218
+    ],
+    [
+     693,
+     38
+    ]
+   ],
+   "coordinates": [
+    [
+     693,
+     38
+    ],
+    [
+     955,
+     38
+    ],
+    [
+     955,
+     218
+    ],
+    [
+     693,
+     218
+    ],
+    [
+     693,
+     38
+    ]
+   ]
+  },
+  {
+   "id": 6,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Classroom",
+   "room_number": "107",
+   "category": "Classroom",
+   "description": "",
+   "polygon": [
+    [
+     1051,
+     368
+    ],
+    [
+     1212,
+     368
+    ],
+    [
+     1212,
+     578
+    ],
+    [
+     1051,
+     578
+    ],
+    [
+     1051,
+     368
+    ]
+   ],
+   "coordinates": [
+    [
+     1051,
+     368
+    ],
+    [
+     1212,
+     368
+    ],
+    [
+     1212,
+     578
+    ],
+    [
+     1051,
+     578
+    ],
+    [
+     1051,
+     368
+    ]
+   ]
+  },
+  {
+   "id": 7,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Core Analytical Lab",
+   "room_number": "146",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     605,
+     38
+    ],
+    [
+     689,
+     38
+    ],
+    [
+     689,
+     189
+    ],
+    [
+     605,
+     189
+    ],
+    [
+     605,
+     38
+    ]
+   ],
+   "coordinates": [
+    [
+     605,
+     38
+    ],
+    [
+     689,
+     38
+    ],
+    [
+     689,
+     189
+    ],
+    [
+     605,
+     189
+    ],
+    [
+     605,
+     38
+    ]
+   ]
+  },
+  {
+   "id": 8,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Dean's Suite",
+   "room_number": "138",
+   "category": "Administrative Offices",
+   "description": "",
+   "polygon": [
+    [
+     228,
+     38
+    ],
+    [
+     406,
+     38
+    ],
+    [
+     406,
+     156
+    ],
+    [
+     228,
+     156
+    ],
+    [
+     228,
+     38
+    ]
+   ],
+   "coordinates": [
+    [
+     228,
+     38
+    ],
+    [
+     406,
+     38
+    ],
+    [
+     406,
+     156
+    ],
+    [
+     228,
+     156
+    ],
+    [
+     228,
+     38
+    ]
+   ]
+  },
+  {
+   "id": 9,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Elevator",
+   "room_number": "3",
+   "category": "Elevator",
+   "description": "",
+   "polygon": [
+    [
+     294,
+     160
+    ],
+    [
+     337,
+     160
+    ],
+    [
+     337,
+     194
+    ],
+    [
+     294,
+     194
+    ],
+    [
+     294,
+     160
+    ]
+   ],
+   "coordinates": [
+    [
+     294,
+     160
+    ],
+    [
+     337,
+     160
+    ],
+    [
+     337,
+     194
+    ],
+    [
+     294,
+     194
+    ],
+    [
+     294,
+     160
+    ]
+   ]
+  },
+  {
+   "id": 10,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Elevator",
+   "room_number": "1",
+   "category": "Elevator",
+   "description": "",
+   "polygon": [
+    [
+     811,
+     503
+    ],
+    [
+     858,
+     503
+    ],
+    [
+     858,
+     535
+    ],
+    [
+     811,
+     535
+    ],
+    [
+     811,
+     503
+    ]
+   ],
+   "coordinates": [
+    [
+     811,
+     503
+    ],
+    [
+     858,
+     503
+    ],
+    [
+     858,
+     535
+    ],
+    [
+     811,
+     535
+    ],
+    [
+     811,
+     503
+    ]
+   ]
+  },
+  {
+   "id": 11,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Elevator",
+   "room_number": "2",
+   "category": "Elevator",
+   "description": "",
+   "polygon": [
+    [
+     811,
+     536
+    ],
+    [
+     839,
+     535
+    ],
+    [
+     839,
+     573
+    ],
+    [
+     811,
+     573
+    ],
+    [
+     811,
+     536
+    ]
+   ],
+   "coordinates": [
+    [
+     811,
+     536
+    ],
+    [
+     839,
+     535
+    ],
+    [
+     839,
+     573
+    ],
+    [
+     811,
+     573
+    ],
+    [
+     811,
+     536
+    ]
+   ]
+  },
+  {
+   "id": 12,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Graduate Office Space",
+   "room_number": "134",
+   "category": "Graduate Space",
+   "description": "",
+   "polygon": [
+    [
+     294,
+     336
+    ],
+    [
+     354,
+     336
+    ],
+    [
+     354,
+     519
+    ],
+    [
+     294,
+     519
+    ],
+    [
+     294,
+     336
+    ]
+   ],
+   "coordinates": [
+    [
+     294,
+     336
+    ],
+    [
+     354,
+     336
+    ],
+    [
+     354,
+     519
+    ],
+    [
+     294,
+     519
+    ],
+    [
+     294,
+     336
+    ]
+   ]
+  },
+  {
+   "id": 13,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Graduate Office Space",
+   "room_number": "112",
+   "category": "Graduate Space",
+   "description": "",
+   "polygon": [
+    [
+     1209,
+     617
+    ],
+    [
+     1364,
+     617
+    ],
+    [
+     1364,
+     742
+    ],
+    [
+     1209,
+     742
+    ],
+    [
+     1209,
+     617
+    ]
+   ],
+   "coordinates": [
+    [
+     1209,
+     617
+    ],
+    [
+     1364,
+     617
+    ],
+    [
+     1364,
+     742
+    ],
+    [
+     1209,
+     742
+    ],
+    [
+     1209,
+     617
+    ]
+   ]
+  },
+  {
+   "id": 14,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Holy Grounds @ Drosdick Hall",
+   "room_number": "HG",
+   "category": "Dining",
+   "description": "",
+   "polygon": [
+    [
+     451,
+     665
+    ],
+    [
+     640,
+     665
+    ],
+    [
+     640,
+     811
+    ],
+    [
+     451,
+     811
+    ],
+    [
+     451,
+     665
+    ]
+   ],
+   "coordinates": [
+    [
+     451,
+     665
+    ],
+    [
+     640,
+     665
+    ],
+    [
+     640,
+     811
+    ],
+    [
+     451,
+     811
+    ],
+    [
+     451,
+     665
+    ]
+   ]
+  },
+  {
+   "id": 15,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Innovation Lab",
+   "room_number": "142",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     448,
+     94
+    ],
+    [
+     604,
+     94
+    ],
+    [
+     604,
+     204
+    ],
+    [
+     448,
+     204
+    ],
+    [
+     448,
+     94
+    ]
+   ],
+   "coordinates": [
+    [
+     448,
+     94
+    ],
+    [
+     604,
+     94
+    ],
+    [
+     604,
+     204
+    ],
+    [
+     448,
+     204
+    ],
+    [
+     448,
+     94
+    ]
+   ]
+  },
+  {
+   "id": 16,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Jones Family Learning Commons",
+   "room_number": "LC",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     433,
+     344
+    ],
+    [
+     623,
+     344
+    ],
+    [
+     623,
+     580
+    ],
+    [
+     433,
+     580
+    ],
+    [
+     433,
+     344
+    ]
+   ],
+   "coordinates": [
+    [
+     433,
+     344
+    ],
+    [
+     623,
+     344
+    ],
+    [
+     623,
+     580
+    ],
+    [
+     433,
+     580
+    ],
+    [
+     433,
+     344
+    ]
+   ]
+  },
+  {
+   "id": 17,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Jones Family Learning Stairs",
+   "room_number": "2",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     399,
+     287
+    ],
+    [
+     610,
+     287
+    ],
+    [
+     610,
+     332
+    ],
+    [
+     399,
+     332
+    ],
+    [
+     399,
+     287
+    ]
+   ],
+   "coordinates": [
+    [
+     399,
+     287
+    ],
+    [
+     610,
+     287
+    ],
+    [
+     610,
+     332
+    ],
+    [
+     399,
+     332
+    ],
+    [
+     399,
+     287
+    ]
+   ]
+  },
+  {
+   "id": 18,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Meeting Room",
+   "room_number": "144",
+   "category": "Meeting Room",
+   "description": "",
+   "polygon": [
+    [
+     605,
+     189
+    ],
+    [
+     660,
+     189
+    ],
+    [
+     660,
+     253
+    ],
+    [
+     605,
+     253
+    ],
+    [
+     605,
+     189
+    ]
+   ],
+   "coordinates": [
+    [
+     605,
+     189
+    ],
+    [
+     660,
+     189
+    ],
+    [
+     660,
+     253
+    ],
+    [
+     605,
+     253
+    ],
+    [
+     605,
+     189
+    ]
+   ]
+  },
+  {
+   "id": 19,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Men's Restroom",
+   "room_number": "140",
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     393,
+     208
+    ],
+    [
+     446,
+     208
+    ],
+    [
+     446,
+     250
+    ],
+    [
+     393,
+     250
+    ],
+    [
+     393,
+     208
+    ]
+   ],
+   "coordinates": [
+    [
+     393,
+     208
+    ],
+    [
+     446,
+     208
+    ],
+    [
+     446,
+     250
+    ],
+    [
+     393,
+     250
+    ],
+    [
+     393,
+     208
+    ]
+   ]
+  },
+  {
+   "id": 20,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Men's Restroom",
+   "room_number": "181",
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     812,
+     339
+    ],
+    [
+     896,
+     339
+    ],
+    [
+     896,
+     395
+    ],
+    [
+     812,
+     395
+    ],
+    [
+     812,
+     339
+    ]
+   ],
+   "coordinates": [
+    [
+     812,
+     339
+    ],
+    [
+     896,
+     339
+    ],
+    [
+     896,
+     395
+    ],
+    [
+     812,
+     395
+    ],
+    [
+     812,
+     339
+    ]
+   ]
+  },
+  {
+   "id": 21,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Metz Zone",
+   "room_number": "170",
+   "category": "Administrative Offices",
+   "description": "",
+   "polygon": [
+    [
+     664,
+     338
+    ],
+    [
+     743,
+     338
+    ],
+    [
+     743,
+     576
+    ],
+    [
+     664,
+     576
+    ],
+    [
+     664,
+     338
+    ]
+   ],
+   "coordinates": [
+    [
+     664,
+     338
+    ],
+    [
+     743,
+     338
+    ],
+    [
+     743,
+     576
+    ],
+    [
+     664,
+     576
+    ],
+    [
+     664,
+     338
+    ]
+   ]
+  },
+  {
+   "id": 22,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Multispace Lab",
+   "room_number": "105",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     896,
+     368
+    ],
+    [
+     1051,
+     368
+    ],
+    [
+     1051,
+     578
+    ],
+    [
+     896,
+     578
+    ],
+    [
+     896,
+     368
+    ]
+   ],
+   "coordinates": [
+    [
+     896,
+     368
+    ],
+    [
+     1051,
+     368
+    ],
+    [
+     1051,
+     578
+    ],
+    [
+     896,
+     578
+    ],
+    [
+     896,
+     368
+    ]
+   ]
+  },
+  {
+   "id": 23,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "PEERS Space",
+   "room_number": "126",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     226,
+     774
+    ],
+    [
+     288,
+     774
+    ],
+    [
+     288,
+     818
+    ],
+    [
+     226,
+     818
+    ],
+    [
+     226,
+     774
+    ]
+   ],
+   "coordinates": [
+    [
+     226,
+     774
+    ],
+    [
+     288,
+     774
+    ],
+    [
+     288,
+     818
+    ],
+    [
+     226,
+     818
+    ],
+    [
+     226,
+     774
+    ]
+   ]
+  },
+  {
+   "id": 24,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Rowen Bioengineering Labratory",
+   "room_number": "132",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     158,
+     436
+    ],
+    [
+     292,
+     436
+    ],
+    [
+     292,
+     574
+    ],
+    [
+     158,
+     574
+    ],
+    [
+     158,
+     436
+    ]
+   ],
+   "coordinates": [
+    [
+     158,
+     436
+    ],
+    [
+     292,
+     436
+    ],
+    [
+     292,
+     574
+    ],
+    [
+     158,
+     574
+    ],
+    [
+     158,
+     436
+    ]
+   ]
+  },
+  {
+   "id": 25,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Rutter Classroom",
+   "room_number": "104",
+   "category": "Classroom",
+   "description": "",
+   "polygon": [
+    [
+     809,
+     617
+    ],
+    [
+     932,
+     617
+    ],
+    [
+     932,
+     742
+    ],
+    [
+     809,
+     742
+    ],
+    [
+     809,
+     617
+    ]
+   ],
+   "coordinates": [
+    [
+     809,
+     617
+    ],
+    [
+     932,
+     617
+    ],
+    [
+     932,
+     742
+    ],
+    [
+     809,
+     742
+    ],
+    [
+     809,
+     617
+    ]
+   ]
+  },
+  {
+   "id": 26,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Seminar Room",
+   "room_number": "109",
+   "category": "Classroom",
+   "description": "",
+   "polygon": [
+    [
+     1212,
+     454
+    ],
+    [
+     1283,
+     454
+    ],
+    [
+     1283,
+     577
+    ],
+    [
+     1212,
+     577
+    ],
+    [
+     1212,
+     454
+    ]
+   ],
+   "coordinates": [
+    [
+     1212,
+     454
+    ],
+    [
+     1283,
+     454
+    ],
+    [
+     1283,
+     577
+    ],
+    [
+     1212,
+     577
+    ],
+    [
+     1212,
+     454
+    ]
+   ]
+  },
+  {
+   "id": 27,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Smart Transportation Lab",
+   "room_number": "106",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     932,
+     617
+    ],
+    [
+     1051,
+     617
+    ],
+    [
+     1051,
+     742
+    ],
+    [
+     932,
+     742
+    ],
+    [
+     932,
+     617
+    ]
+   ],
+   "coordinates": [
+    [
+     932,
+     617
+    ],
+    [
+     1051,
+     617
+    ],
+    [
+     1051,
+     742
+    ],
+    [
+     932,
+     742
+    ],
+    [
+     932,
+     617
+    ]
+   ]
+  },
+  {
+   "id": 28,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Stair 4",
+   "room_number": "4",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     408,
+     94
+    ],
+    [
+     448,
+     94
+    ],
+    [
+     448,
+     206
+    ],
+    [
+     408,
+     206
+    ],
+    [
+     408,
+     94
+    ]
+   ],
+   "coordinates": [
+    [
+     408,
+     94
+    ],
+    [
+     448,
+     94
+    ],
+    [
+     448,
+     206
+    ],
+    [
+     408,
+     206
+    ],
+    [
+     408,
+     94
+    ]
+   ]
+  },
+  {
+   "id": 29,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Stair 1",
+   "room_number": "1",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     812,
+     291
+    ],
+    [
+     896,
+     291
+    ],
+    [
+     896,
+     339
+    ],
+    [
+     812,
+     339
+    ],
+    [
+     812,
+     291
+    ]
+   ],
+   "coordinates": [
+    [
+     812,
+     291
+    ],
+    [
+     896,
+     291
+    ],
+    [
+     896,
+     339
+    ],
+    [
+     812,
+     339
+    ],
+    [
+     812,
+     291
+    ]
+   ]
+  },
+  {
+   "id": 30,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Stair 5",
+   "room_number": "5",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     1128,
+     216
+    ],
+    [
+     1215,
+     216
+    ],
+    [
+     1215,
+     259
+    ],
+    [
+     1128,
+     259
+    ],
+    [
+     1128,
+     216
+    ]
+   ],
+   "coordinates": [
+    [
+     1128,
+     216
+    ],
+    [
+     1215,
+     216
+    ],
+    [
+     1215,
+     259
+    ],
+    [
+     1128,
+     259
+    ],
+    [
+     1128,
+     216
+    ]
+   ]
+  },
+  {
+   "id": 31,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Stair 3",
+   "room_number": "3",
+   "category": "Stairs",
+   "description": "",
+   "polygon": [
+    [
+     1488,
+     623
+    ],
+    [
+     1528,
+     623
+    ],
+    [
+     1528,
+     713
+    ],
+    [
+     1488,
+     713
+    ],
+    [
+     1488,
+     623
+    ]
+   ],
+   "coordinates": [
+    [
+     1488,
+     623
+    ],
+    [
+     1528,
+     623
+    ],
+    [
+     1528,
+     713
+    ],
+    [
+     1488,
+     713
+    ],
+    [
+     1488,
+     623
+    ]
+   ]
+  },
+  {
+   "id": 32,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Study Room",
+   "room_number": "121C",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     618,
+     339
+    ],
+    [
+     662,
+     339
+    ],
+    [
+     662,
+     375
+    ],
+    [
+     618,
+     375
+    ],
+    [
+     618,
+     339
+    ]
+   ],
+   "coordinates": [
+    [
+     618,
+     339
+    ],
+    [
+     662,
+     339
+    ],
+    [
+     662,
+     375
+    ],
+    [
+     618,
+     375
+    ],
+    [
+     618,
+     339
+    ]
+   ]
+  },
+  {
+   "id": 33,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Study Room",
+   "room_number": "121B",
+   "category": "Study Space",
+   "description": "",
+   "polygon": [
+    [
+     618,
+     537
+    ],
+    [
+     662,
+     535
+    ],
+    [
+     662,
+     571
+    ],
+    [
+     618,
+     571
+    ],
+    [
+     618,
+     537
+    ]
+   ],
+   "coordinates": [
+    [
+     618,
+     537
+    ],
+    [
+     662,
+     535
+    ],
+    [
+     662,
+     571
+    ],
+    [
+     618,
+     571
+    ],
+    [
+     618,
+     537
+    ]
+   ]
+  },
+  {
+   "id": 34,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Visualization & Computation Lab",
+   "room_number": "114",
+   "category": "Laboratory",
+   "description": "",
+   "polygon": [
+    [
+     1364,
+     617
+    ],
+    [
+     1488,
+     617
+    ],
+    [
+     1488,
+     742
+    ],
+    [
+     1364,
+     742
+    ],
+    [
+     1364,
+     617
+    ]
+   ],
+   "coordinates": [
+    [
+     1364,
+     617
+    ],
+    [
+     1488,
+     617
+    ],
+    [
+     1488,
+     742
+    ],
+    [
+     1364,
+     742
+    ],
+    [
+     1364,
+     617
+    ]
+   ]
+  },
+  {
+   "id": 35,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Women's Restroom",
+   "room_number": "136",
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     294,
+     194
+    ],
+    [
+     367,
+     194
+    ],
+    [
+     367,
+     272
+    ],
+    [
+     294,
+     272
+    ],
+    [
+     294,
+     194
+    ]
+   ],
+   "coordinates": [
+    [
+     294,
+     194
+    ],
+    [
+     367,
+     194
+    ],
+    [
+     367,
+     272
+    ],
+    [
+     294,
+     272
+    ],
+    [
+     294,
+     194
+    ]
+   ]
+  },
+  {
+   "id": 36,
+   "floor_id": 3,
+   "source_id": null,
+   "name": "Women's Restroom",
+   "room_number": "182",
+   "category": "Restroom",
+   "description": "",
+   "polygon": [
+    [
+     812,
+     420
+    ],
+    [
+     896,
+     420
+    ],
+    [
+     896,
+     476
+    ],
+    [
+     812,
+     476
+    ],
+    [
+     812,
+     420
+    ]
+   ],
+   "coordinates": [
+    [
+     812,
+     420
+    ],
+    [
+     896,
+     420
+    ],
+    [
+     896,
+     476
+    ],
+    [
+     812,
+     476
+    ],
+    [
+     812,
+     420
+    ]
+   ]
+  }
+ ]
+}
