@@ -193,19 +193,30 @@ export default function NavDemo() {
     if (!floor || !restroom) return <><NavBar /><p className="demo-msg">Loading map…</p></>;
 
     const next = nav?.steps[0];
+    const shown = { ...restroom, name: "Restroom", roomNumber: "" }; // both restrooms are right there
     const door = graph ? doorFor(graph, restroom) : null;
     const area = graph?.start && door ? [[graph.start.x, graph.start.y], [door.x, door.y], ...restroom.polygon] : null;
     return (
         <>
             <NavBar />
             <main className="demo-page">
+                <div className={`demo-banner ${arrived ? "arrived" : ""}`}>
+                    {!active ? "Tap the restroom to get directions"
+                        : arrived ? "You've arrived at the restroom"
+                        : nav ? <><b>{next && next.meters > 0 ? `In ${next.meters} m, ` : ""}{next?.text.replace(restroom.name, "the restroom")}</b>
+                                  <span>{Math.max(1, Math.round(nav.meters))} m</span></>
+                        : "Finding your route..."}
+                    {active && <button type="button" onClick={() => setActive(false)}>End</button>}
+                </div>
                 <div className="demo-map-wrap">
-                    <FloorMap floor={floor} rooms={[restroom]} selectedRoomId={restroom.id} roomClassName="demo-room"
+                    <FloorMap floor={floor} rooms={[shown]} selectedRoomId={restroom.id} roomClassName="demo-room"
                               onRoomClick={() => setActive(true)} className="indoor-map demo-map">
                         <FitArea floor={floor} points={area} />
-                        {!active && door && (
-                            <CircleMarker center={toLatLng(floor, door.x, door.y)} radius={1} opacity={0} interactive={false}>
-                                <Tooltip permanent direction="left" offset={[-14, 0]} className="demo-label">Restroom</Tooltip>
+                        {!active && (
+                            <CircleMarker center={toLatLng(floor, Math.min(...restroom.polygon.map((p) => p[0])) + (Math.max(...restroom.polygon.map((p) => p[0])) - Math.min(...restroom.polygon.map((p) => p[0]))) / 2,
+                                                           Math.min(...restroom.polygon.map((p) => p[1])))}
+                                          radius={1} opacity={0} interactive={false}>
+                                <Tooltip permanent direction="top" offset={[0, -6]} className="demo-label">Restroom</Tooltip>
                             </CircleMarker>
                         )}
                         {nav && (
@@ -220,14 +231,6 @@ export default function NavDemo() {
                         <LiveTrackingLayer live={{ ...live, tags: me ? [me] : [] }} floor={floor} showNodes={false}
                                            glideMs={1} meTag={myTag} positions={me && meShown ? { [me.id]: meShown } : undefined} />
                     </FloorMap>
-                    <div className={`demo-banner ${arrived ? "arrived" : ""}`}>
-                        {!active ? `Tap the ${restroom.name.toLowerCase()} to get directions`
-                            : arrived ? `You've arrived at the ${restroom.name.toLowerCase()}`
-                            : nav ? <><b>{next && next.meters > 0 ? `In ${next.meters} m, ` : ""}{next?.text}</b>
-                                      <span>{Math.max(1, Math.round(nav.meters))} m</span></>
-                            : "Finding your route…"}
-                        {active && <button type="button" onClick={() => setActive(false)} aria-label="End directions">×</button>}
-                    </div>
                 </div>
             </main>
         </>
