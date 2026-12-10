@@ -407,6 +407,52 @@ code {
   background: #1d4ed8;
 }
 
+@media (max-width: 720px) {
+  .image-carousel {
+    padding: 32px 16px;
+  }
+
+  .carousel-content {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .carousel-card {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .carousel-image {
+    height: clamp(200px, 55vw, 300px);
+    min-height: 0;
+  }
+
+  .carousel-image img {
+    min-height: 0;
+  }
+
+  .carousel-text-content {
+    min-width: 0;
+    padding: clamp(18px, 5vw, 24px);
+  }
+
+  .carousel-text-content h2 {
+    font-size: clamp(1.3rem, 5vw, 1.6rem);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .carousel-text-content p {
+    font-size: clamp(0.95rem, 3.8vw, 1rem);
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .carousel-button {
+    justify-self: center;
+  }
+}
+
 .home-map-link {
   margin-top: 18px;
   flex: 0 0 auto;
